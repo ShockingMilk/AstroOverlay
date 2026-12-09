@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "display": {
+    "enabled": true,
+    "opacity": 0.9
+  },
+  "layers": {
+    "stars": true,
+    "constellation_lines": false,
+    "constellation_names": false,
+    "planets": true,
+    "moon": true,
+    "deep_sky_objects": false,
+    "coordinate_grid": false,
+    "target_reticle": true
+  },
+  "camera": {
+    "rotation_degrees": 180,
+    "expected_pixel_format": "BGR"
+  },
+  "calibration": {
+    "method": "unconfigured",
+    "plate_solving_enabled": false
+  }
+}

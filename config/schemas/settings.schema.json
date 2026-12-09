@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shockingmilk.example/astrooverlay/settings.schema.json",
+  "title": "AstroOverlay Settings",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "display",
+    "layers",
+    "camera",
+    "calibration"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "display": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "opacity"],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "layers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stars",
+        "constellation_lines",
+        "constellation_names",
+        "planets",
+        "moon",
+        "deep_sky_objects",
+        "coordinate_grid",
+        "target_reticle"
+      ],
+      "properties": {
+        "stars": { "type": "boolean" },
+        "constellation_lines": { "type": "boolean" },
+        "constellation_names": { "type": "boolean" },
+        "planets": { "type": "boolean" },
+        "moon": { "type": "boolean" },
+        "deep_sky_objects": { "type": "boolean" },
+        "coordinate_grid": { "type": "boolean" },
+        "target_reticle": { "type": "boolean" }
+      }
+    },
+    "camera": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rotation_degrees",
+        "expected_pixel_format"
+      ],
+      "properties": {
+        "rotation_degrees": {
+          "type": "integer",
+          "enum": [0, 90, 180, 270]
+        },
+        "expected_pixel_format": {
+          "type": "string",
+          "const": "BGR"
+        }
+      }
+    },
+    "calibration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "plate_solving_enabled"
+      ],
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "unconfigured",
+            "manual",
+            "plate_solving"
+          ]
+        },
+        "plate_solving_enabled": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,77 @@
+# Project Roadmap
+
+## Phase 0 — Foundation
+
+- [x] Establish Python package structure.
+- [x] Define camera frame contract.
+- [x] Define overlay provider interface.
+- [x] Implement RGBA compositing.
+- [x] Add initial coordinate model.
+- [x] Add astronomical object model.
+- [x] Establish configuration schema.
+- [x] Establish tests and CI.
+- [ ] Validate local development setup.
+- [ ] Review initial architecture.
+
+## Phase 1 — Astronomy foundation
+
+- [ ] Evaluate astronomy calculation libraries.
+- [ ] Establish time and observer-location models.
+- [ ] Implement celestial position calculations.
+- [ ] Select initial star catalog.
+- [ ] Define catalog provenance and licensing.
+- [ ] Add catalog lookup and filtering.
+- [ ] Establish stable object identifiers.
+
+## Phase 2 — Camera calibration
+
+- [ ] Evaluate plate-solving options.
+- [ ] Detect stars in camera frames.
+- [ ] Solve camera orientation.
+- [ ] Determine image scale and field of view.
+- [ ] Account for rotation, crop, and optical configuration.
+- [ ] Validate alignment against known observations.
+- [ ] Measure solving reliability and performance.
+
+## Phase 3 — First live sky overlay
+
+- [ ] Render calibrated star positions.
+- [ ] Integrate with AstroLab.
+- [ ] Add constellation lines.
+- [ ] Add constellation names.
+- [ ] Add independent overlay-layer controls.
+- [ ] Test under actual observing conditions.
+
+## Phase 4 — Solar system objects
+
+- [ ] Add planet positions.
+- [ ] Add Moon position and phase.
+- [ ] Add object labels.
+- [ ] Validate marker alignment.
+
+## Phase 5 — Target acquisition
+
+- [ ] Search catalog by object name or identifier.
+- [ ] Select target.
+- [ ] Calculate target direction relative to current field.
+- [ ] Guide observer toward target.
+- [ ] Detect target entering the field of view.
+- [ ] Display target information.
+
+## Phase 6 — Deep-sky observing
+
+- [ ] Add deep-sky catalogs.
+- [ ] Display target fields and object extents.
+- [ ] Add observing notes.
+- [ ] Add observation records.
+
+## Phase 7 — Extended integrations
+
+- [ ] Evaluate Universe Explorer integration.
+- [ ] Add educational object profiles.
+- [ ] Add guided observing sessions.
+- [ ] Evaluate additional camera providers.
+- [ ] Evaluate optional planetarium and simulation modes.
+
+Phases may overlap when dependencies permit, but calibration and alignment
+must be validated before claiming accurate live-sky placement.
