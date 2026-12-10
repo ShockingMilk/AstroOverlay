@@ -9,19 +9,23 @@
 - [x] Add initial coordinate model.
 - [x] Add astronomical object model.
 - [x] Establish configuration schema.
-- [x] Establish tests and CI.
-- [ ] Validate local development setup.
+- [x] Add configuration loading and validation.
+- [x] Add observer and observation-time models.
+- [x] Add camera optics calculations.
+- [x] Add calibration state and persistence foundation.
+- [x] Add tests and CI.
+- [ ] Validate the expanded implementation locally.
 - [ ] Review initial architecture.
 
 ## Phase 1 — Astronomy foundation
 
 - [ ] Evaluate astronomy calculation libraries.
-- [ ] Establish time and observer-location models.
 - [ ] Implement celestial position calculations.
 - [ ] Select initial star catalog.
 - [ ] Define catalog provenance and licensing.
 - [ ] Add catalog lookup and filtering.
 - [ ] Establish stable object identifiers.
+- [ ] Calculate object visibility for an observer and time.
 
 ## Phase 2 — Camera calibration
 
@@ -32,6 +36,7 @@
 - [ ] Account for rotation, crop, and optical configuration.
 - [ ] Validate alignment against known observations.
 - [ ] Measure solving reliability and performance.
+- [ ] Establish calibration invalidation rules.
 
 ## Phase 3 — First live sky overlay
 

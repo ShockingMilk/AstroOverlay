@@ -21,6 +21,45 @@ Receives frames from the host application and provides:
 
 The initial frame contract uses BGR uint8 NumPy arrays.
 
+### Configuration
+
+Loads local application settings and validates them against the project's
+JSON Schema.
+
+Configuration includes:
+
+- Display behavior.
+- Overlay-layer defaults.
+- Camera rotation and pixel format expectations.
+- Calibration configuration.
+
+Machine-specific settings and calibration files remain local.
+
+### Observing context
+
+Represents:
+
+- Observer latitude and longitude.
+- Elevation.
+- IANA timezone.
+- Observation timestamp.
+
+Observation timestamps must be timezone-aware. Astronomy calculations
+should use UTC internally where appropriate.
+
+### Camera optics
+
+Represents the optical geometry required for camera projection:
+
+- Active sensor width and height.
+- Image width and height.
+- Telescope or lens focal length.
+- Optional Barlow magnification factor.
+- Camera rotation.
+
+The optics model provides estimated field of view and angular pixel scale.
+These estimates do not establish camera pointing.
+
 ### Astronomy
 
 Responsible for:
@@ -53,6 +92,9 @@ Potential methods:
 - Validated manual calibration.
 - Future mount telemetry integration, if available.
 
+Calibration state must be explicit. Uncalibrated, stale, and failed states
+must never be treated as valid alignment.
+
 ### Rendering
 
 Responsible for drawing astronomical information into transparent overlay
@@ -77,7 +119,10 @@ Camera source
 CameraFrame
      |
      v
-Calibration / alignment
+Camera optics + calibration
+     |
+     v
+Observer + observation time
      |
      v
 Astronomy calculations
@@ -97,7 +142,7 @@ BGR output frame
 
 ## Current implementation
 
-The initial foundation includes:
+The foundation includes:
 
 - CameraFrame
 - OverlayProvider protocol
@@ -106,8 +151,15 @@ The initial foundation includes:
 - EquatorialCoordinate
 - SkyObject
 
-The remaining components will be introduced as they become implementable
-and testable.
+The next foundation layer adds:
+
+- Configuration loading and validation.
+- ObserverLocation.
+- ObservationContext.
+- CameraOptics.
+- CalibrationSolution.
+- CalibrationState.
+- CalibrationStore.
 
 ## Performance considerations
 
@@ -122,14 +174,13 @@ Design considerations include:
 - Keep plate solving off the critical per-frame rendering path.
 - Measure actual latency and frame rate on target hardware.
 
-The initial compositor prioritizes correctness and a simple contract.
-Performance optimization should follow measurements.
-
 ## Error handling
 
 An unavailable overlay should not interrupt camera preview.
 
 An invalid overlay must be rejected rather than silently composited.
+
+Invalid configuration must produce a useful error.
 
 Calibration failure must be distinguishable from a valid alignment.
 

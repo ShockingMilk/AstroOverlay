@@ -1,5 +1,6 @@
 """Astronomical coordinate models."""
 
+import math
 from dataclasses import dataclass
 
 
@@ -16,6 +17,12 @@ class EquatorialCoordinate:
     declination_degrees: float
 
     def __post_init__(self) -> None:
+        if not math.isfinite(self.right_ascension_hours):
+            raise ValueError("Right ascension must be a finite number.")
+
+        if not math.isfinite(self.declination_degrees):
+            raise ValueError("Declination must be a finite number.")
+
         if not 0.0 <= self.right_ascension_hours < 24.0:
             raise ValueError("Right ascension must be in the range [0, 24).")
 

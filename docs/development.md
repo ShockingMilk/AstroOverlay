@@ -22,6 +22,12 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
+On Windows PowerShell:
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
 ## Tests
 
 ```bash
@@ -47,6 +53,104 @@ Apply formatting:
 ruff format .
 ```
 
+## Configuration
+
+The example configuration is located at:
+
+```text
+config/examples/settings.example.json
+```
+
+Load it with:
+
+```python
+from astro_overlay.configuration import load_settings
+
+settings = load_settings("config/examples/settings.example.json")
+
+print(settings.display.opacity)
+print(settings.camera.rotation_degrees)
+```
+
+Configuration is validated against:
+
+```text
+config/schemas/settings.schema.json
+```
+
+A different schema path can be supplied to `load_settings()` when required.
+
+## Observer and observation context
+
+Observer locations use decimal degrees and meters:
+
+```python
+from datetime import UTC, datetime
+
+from astro_overlay.observing import (
+    ObservationContext,
+    ObserverLocation,
+)
+
+observer = ObserverLocation(
+    latitude_degrees=37.7749,
+    longitude_degrees=-122.4194,
+    elevation_meters=15,
+    timezone_name="America/Los_Angeles",
+)
+
+observation = ObservationContext(
+    observer=observer,
+    observed_at=datetime.now(UTC),
+)
+```
+
+Observation timestamps must be timezone-aware.
+
+## Camera optics
+
+Supply measured or confirmed active sensor dimensions, image dimensions,
+focal length, and optional Barlow factor:
+
+```python
+from astro_overlay.optics import CameraOptics
+
+optics = CameraOptics(
+    sensor_width_mm=6.287,
+    sensor_height_mm=4.712,
+    image_width_pixels=4056,
+    image_height_pixels=3040,
+    focal_length_mm=1000,
+    barlow_factor=1.0,
+    rotation_degrees=180,
+)
+
+print(optics.field_of_view_degrees)
+print(optics.pixel_scale_arcsec_per_pixel)
+```
+
+The values above are illustrative. Confirm the actual active sensor area
+and optical configuration before using the results for alignment.
+
+## Calibration storage
+
+Calibration data should be kept outside the public repository:
+
+```python
+from astro_overlay.calibration import CalibrationStore
+
+store = CalibrationStore("local-data/calibration.json")
+state = store.load()
+
+if not state.is_usable:
+    print("Camera alignment is not currently valid.")
+```
+
+The application is responsible for marking calibration stale when camera
+or optical configuration changes.
+
+Never commit actual calibration files or private observing data.
+
 ## Development conventions
 
 - Keep hardware dependencies out of the core package.
@@ -67,6 +171,7 @@ Use `dev` for integration and ongoing development.
 Use feature branches for substantial additions:
 
 ```text
+feature/astronomy-engine
 feature/plate-solving
 feature/star-catalog
 feature/constellation-rendering
@@ -88,9 +193,7 @@ Before declaring a camera integration ready, measure:
 - Preview stability.
 - Behavior during camera interruptions.
 
-## Configuration
-
-Use the example configuration as a starting point.
+## Security and privacy
 
 Never commit local calibration data, private camera settings, credentials,
 or machine-specific infrastructure details.

@@ -4,12 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "astrooverlay"
-version = "0.1.0"
+version = "0.2.0"
 description = "A camera-first augmented-reality astronomy overlay."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26,<3.0",
+    "jsonschema>=4.22,<5.0",
 ]
 
 [project.optional-dependencies]

@@ -28,3 +28,12 @@ def test_invalid_declination(dec: float) -> None:
 def test_coordinate_boundaries_are_valid() -> None:
     EquatorialCoordinate(0.0, -90.0)
     EquatorialCoordinate(23.999, 90.0)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_non_finite_coordinates_are_rejected(value: float) -> None:
+    with pytest.raises(ValueError):
+        EquatorialCoordinate(value, 0.0)
+
+    with pytest.raises(ValueError):
+        EquatorialCoordinate(0.0, value)
