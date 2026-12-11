@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "description": "Shared fixed-star test cases for astronomy engine evaluation.",
+  "reference_tolerance_arcseconds": 180.0,
+  "cases": [
+    {
+      "id": "sirius-ashburn-winter",
+      "object": "Sirius",
+      "right_ascension_degrees": 101.28715533,
+      "declination_degrees": -16.71611586,
+      "latitude_degrees": 39.0438,
+      "longitude_degrees": -77.4874,
+      "elevation_meters": 90.0,
+      "observed_at_utc": "2026-01-15T02:00:00Z"
+    },
+    {
+      "id": "vega-greenwich-summer",
+      "object": "Vega",
+      "right_ascension_degrees": 279.23473479,
+      "declination_degrees": 38.78368896,
+      "latitude_degrees": 51.4779,
+      "longitude_degrees": 0.0015,
+      "elevation_meters": 46.0,
+      "observed_at_utc": "2026-07-15T22:00:00Z"
+    },
+    {
+      "id": "sirius-sydney-autumn",
+      "object": "Sirius",
+      "right_ascension_degrees": 101.28715533,
+      "declination_degrees": -16.71611586,
+      "latitude_degrees": -33.8688,
+      "longitude_degrees": 151.2093,
+      "elevation_meters": 58.0,
+      "observed_at_utc": "2026-04-15T10:00:00Z"
+    },
+    {
+      "id": "vega-ashburn-autumn",
+      "object": "Vega",
+      "right_ascension_degrees": 279.23473479,
+      "declination_degrees": 38.78368896,
+      "latitude_degrees": 39.0438,
+      "longitude_degrees": -77.4874,
+      "elevation_meters": 90.0,
+      "observed_at_utc": "2026-10-15T03:00:00Z"
+    }
+  ]
+}

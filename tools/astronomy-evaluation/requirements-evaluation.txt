@@ -1,0 +1,6 @@
+# Development-only evaluation dependencies.
+# These are deliberately NOT production AstroOverlay dependencies.
+
+skyfield>=1.55,<2
+astropy>=8.0,<9
+ephem>=4.2.1,<5
