@@ -1,4 +1,3 @@
-
 """Compare astronomy libraries using shared fixed-star observing cases.
 
 This is a development-only evaluation tool. It does not form part of the
@@ -17,11 +16,18 @@ calculation, not a precision astrometric standard.
 Skyfield requires a local JPL planetary ephemeris file to calculate a
 topocentric star position. The script never downloads this file implicitly.
 Use --prepare-skyfield-data while online, then run the evaluation offline.
+
+Performance methodology:
+- Calculation timing is measured with tracemalloc disabled.
+- Python allocation measurements run separately from timing.
+- Memory figures report incremental traced peak allocation above the
+  measurement baseline. They are not total process memory or RSS.
 """
 
 from __future__ import annotations
 
 import argparse
+import gc
 import importlib.metadata
 import json
 import math
@@ -145,6 +151,9 @@ def load_cases(path: Path) -> tuple[list[ObservationCase], float]:
         raise ValueError(
             "Reference tolerance must be finite and positive."
         )
+
+    if not cases:
+        raise ValueError("At least one evaluation case is required.")
 
     return cases, tolerance
 
@@ -504,6 +513,9 @@ class PyEphemAdapter:
 
 def percentile(values: list[float], fraction: float) -> float:
     """Return a simple nearest-rank percentile."""
+    if not values:
+        raise ValueError("Cannot calculate a percentile from no values.")
+
     ordered = sorted(values)
     index = max(0, math.ceil(fraction * len(ordered)) - 1)
     return ordered[index]
@@ -514,21 +526,58 @@ def benchmark(
     case: ObservationCase,
     iterations: int,
 ) -> dict[str, float | int]:
-    """Measure repeated calculation time and Python allocation peak."""
+    """Measure calculation timing and traced allocation independently.
+
+    The timing pass runs only when tracemalloc is disabled. The memory pass
+    starts tracing after timing has finished, measures incremental peak
+    traced allocation above its baseline, and then stops tracing.
+
+    This measures Python-tracked allocations, not process RSS or native
+    allocations that Python's tracemalloc cannot observe.
+    """
+    if iterations < 1:
+        raise ValueError("Benchmark iterations must be at least one.")
+
+    if tracemalloc.is_tracing():
+        raise RuntimeError(
+            "tracemalloc is already active. The timing pass requires it "
+            "to be disabled so allocation tracing cannot distort results."
+        )
+
+    # Warm up imports, caches, and lazy initialization before measuring.
     for _ in range(5):
         adapter.calculate(case)
 
+    # Pass 1: timing only. tracemalloc is not active.
     timings: list[float] = []
+
+    for _ in range(iterations):
+        started = time.perf_counter()
+        adapter.calculate(case)
+        timings.append(time.perf_counter() - started)
+
+    # Pass 2: allocation measurement only.
+    # Garbage collection before the baseline reduces unrelated retained
+    # garbage from affecting the incremental peak measurement.
+    gc.collect()
 
     tracemalloc.start()
 
     try:
-        for _ in range(iterations):
-            started = time.perf_counter()
-            adapter.calculate(case)
-            timings.append(time.perf_counter() - started)
+        baseline_current, _ = tracemalloc.get_traced_memory()
+        tracemalloc.reset_peak()
 
-        _, peak_bytes = tracemalloc.get_traced_memory()
+        for _ in range(iterations):
+            adapter.calculate(case)
+
+        current_bytes, peak_bytes = tracemalloc.get_traced_memory()
+
+        incremental_peak_bytes = max(
+            0,
+            peak_bytes - baseline_current,
+        )
+        retained_delta_bytes = current_bytes - baseline_current
+
     finally:
         tracemalloc.stop()
 
@@ -537,7 +586,9 @@ def benchmark(
         "mean_microseconds": statistics.mean(timings) * 1_000_000.0,
         "median_microseconds": statistics.median(timings) * 1_000_000.0,
         "p95_microseconds": percentile(timings, 0.95) * 1_000_000.0,
-        "peak_traced_bytes": peak_bytes,
+        "peak_traced_bytes": incremental_peak_bytes,
+        "retained_traced_bytes_delta": retained_delta_bytes,
+        "allocation_iterations": iterations,
     }
 
 
@@ -620,6 +671,20 @@ def build_report(
             "refraction": "disabled",
             "network_access_requested_by_harness": False,
             "iterations_per_case": iterations,
+            "performance_measurement": {
+                "timing": (
+                    "perf_counter; tracemalloc disabled; "
+                    "five warm-up calculations per case"
+                ),
+                "allocation": (
+                    "separate tracemalloc pass; incremental peak above "
+                    "traced baseline; same iteration count as timing"
+                ),
+                "memory_scope": (
+                    "Python-traced allocations only; excludes process RSS "
+                    "and native allocations not tracked by tracemalloc"
+                ),
+            },
         },
         "engines": {},
         "unavailable_engines": unavailable,
@@ -635,10 +700,12 @@ def build_report(
             "version": adapter.version,
             "passed_reference": True,
             "maximum_reference_error_arcseconds": 0.0,
-            "maximum_engine_agreement_arcseconds": 0.0,
+            # None means no pairwise comparison was possible.
+            "maximum_engine_agreement_arcseconds": None,
             "mean_calculation_microseconds": 0.0,
             "p95_calculation_microseconds": 0.0,
             "maximum_peak_traced_bytes": 0,
+            "maximum_retained_traced_bytes_delta": 0,
         }
 
     for case in cases:
@@ -659,13 +726,11 @@ def build_report(
         engine_results: dict[str, object] = case_result["engines"]
         positions: dict[str, HorizontalPosition] = {}
 
-        for key, adapter in adapters.items():
+        for adapter in adapters.values():
             summary = engine_summary[adapter.name]
 
             try:
                 position = adapter.calculate(case)
-                positions[adapter.name] = position
-
                 error = angular_separation_arcseconds(
                     position,
                     reference,
@@ -678,6 +743,8 @@ def build_report(
                 )
 
                 passed = error <= tolerance
+
+                positions[adapter.name] = position
 
                 engine_results[adapter.name] = {
                     "altitude_degrees": position.altitude_degrees,
@@ -710,6 +777,11 @@ def build_report(
                     performance["peak_traced_bytes"],
                 )
 
+                summary["maximum_retained_traced_bytes_delta"] = max(
+                    summary["maximum_retained_traced_bytes_delta"],
+                    performance["retained_traced_bytes_delta"],
+                )
+
             except Exception as exc:
                 engine_results[adapter.name] = {
                     "error": f"{type(exc).__name__}: {exc}",
@@ -718,10 +790,9 @@ def build_report(
 
                 summary["passed_reference"] = False
 
-        # Compare each available engine with every other available engine.
-        # This is a separate diagnostic from independent-reference accuracy.
+        # Calculate pairwise engine agreement for this case. Each pair's
+        # separation contributes to the maximum for both engines involved.
         maximum_pairwise_separation = 0.0
-
         engine_names = list(positions)
 
         for first_index, first_name in enumerate(engine_names):
@@ -736,6 +807,20 @@ def build_report(
                     separation,
                 )
 
+                for engine_name in (first_name, second_name):
+                    summary = engine_summary[engine_name]
+                    current_maximum = summary[
+                        "maximum_engine_agreement_arcseconds"
+                    ]
+
+                    if (
+                        current_maximum is None
+                        or separation > current_maximum
+                    ):
+                        summary[
+                            "maximum_engine_agreement_arcseconds"
+                        ] = separation
+
         case_result["engine_agreement"] = {
             "engines_compared": engine_names,
             "maximum_pairwise_separation_arcseconds": (
@@ -744,12 +829,6 @@ def build_report(
                 else None
             ),
         }
-
-        for summary in engine_summary.values():
-            summary["maximum_engine_agreement_arcseconds"] = max(
-                summary["maximum_engine_agreement_arcseconds"],
-                maximum_pairwise_separation,
-            )
 
         case_results.append(case_result)
 
@@ -791,7 +870,7 @@ def main() -> int:
         "--iterations",
         type=int,
         default=200,
-        help="Number of timed calculations per case.",
+        help="Number of timed and allocation calculations per case.",
     )
 
     parser.add_argument(

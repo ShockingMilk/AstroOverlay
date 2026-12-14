@@ -11,18 +11,26 @@ celestial objects while looking through an actual telescope camera.
 
 ## Project status
 
-**Early development — foundation stage**
+**Early development — astronomy-engine evaluation**
 
-The initial release establishes:
+The initial application foundation and fixed-star astronomy-engine
+evaluation harness are complete.
 
-- A reusable camera-frame interface.
-- An RGBA overlay compositing pipeline.
-- Basic equatorial coordinate and celestial-object models.
-- Initial configuration contracts.
-- Automated tests and CI.
+The evaluation currently compares Skyfield, Astropy, and PyEphem.
+All three engines passed the initial fixed-star reference cases and
+offline checks on macOS.
 
-Celestial alignment, plate solving, object catalogs, and actual sky rendering
-are not implemented yet.
+The expanded evaluation of solar-system objects, observer-relative
+calculations, and boundary cases is the next milestone.
+
+No production astronomy engine has been selected.
+
+Accurate camera-to-sky alignment, plate solving, production catalogs,
+and live telescope overlays remain future implementation work.
+
+See [Project Status](docs/development/project-status.md) for current
+progress and [Continuation Guide](docs/development/continuation-guide.md)
+for project handoff procedures.
 
 ## Design principles
 
