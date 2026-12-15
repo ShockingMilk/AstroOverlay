@@ -41,12 +41,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
-
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_CASES = SCRIPT_DIR / "cases.json"
-DEFAULT_CACHE_DIR = (
-    Path.home() / ".cache" / "astrooverlay" / "astronomy-evaluation"
-)
+DEFAULT_CACHE_DIR = Path.home() / ".cache" / "astrooverlay" / "astronomy-evaluation"
 SKYFIELD_EPHEMERIS = "de440s.bsp"
 
 
@@ -92,14 +89,10 @@ def load_cases(path: Path) -> tuple[list[ObservationCase], float]:
     cases: list[ObservationCase] = []
 
     for item in payload["cases"]:
-        observed_at = datetime.fromisoformat(
-            item["observed_at_utc"].replace("Z", "+00:00")
-        )
+        observed_at = datetime.fromisoformat(item["observed_at_utc"].replace("Z", "+00:00"))
 
         if observed_at.tzinfo is None or observed_at.utcoffset() is None:
-            raise ValueError(
-                f"Case {item['id']} has a timezone-naive timestamp."
-            )
+            raise ValueError(f"Case {item['id']} has a timezone-naive timestamp.")
 
         observed_at = observed_at.astimezone(UTC)
 
@@ -112,19 +105,13 @@ def load_cases(path: Path) -> tuple[list[ObservationCase], float]:
         )
 
         if not all(math.isfinite(value) for value in numeric_values):
-            raise ValueError(
-                f"Case {item['id']} contains a non-finite value."
-            )
+            raise ValueError(f"Case {item['id']} contains a non-finite value.")
 
         if not 0.0 <= item["right_ascension_degrees"] < 360.0:
-            raise ValueError(
-                f"Case {item['id']} has invalid right ascension."
-            )
+            raise ValueError(f"Case {item['id']} has invalid right ascension.")
 
         if not -90.0 <= item["declination_degrees"] <= 90.0:
-            raise ValueError(
-                f"Case {item['id']} has invalid declination."
-            )
+            raise ValueError(f"Case {item['id']} has invalid declination.")
 
         if not -90.0 <= item["latitude_degrees"] <= 90.0:
             raise ValueError(f"Case {item['id']} has invalid latitude.")
@@ -148,9 +135,7 @@ def load_cases(path: Path) -> tuple[list[ObservationCase], float]:
     tolerance = float(payload["reference_tolerance_arcseconds"])
 
     if not math.isfinite(tolerance) or tolerance <= 0:
-        raise ValueError(
-            "Reference tolerance must be finite and positive."
-        )
+        raise ValueError("Reference tolerance must be finite and positive.")
 
     if not cases:
         raise ValueError("At least one evaluation case is required.")
@@ -209,21 +194,15 @@ def precess_j2000_to_mean_of_date(
     arcseconds_to_radians = math.radians(1.0 / 3600.0)
 
     zeta = (
-        2306.2181 * centuries
-        + 0.30188 * centuries**2
-        + 0.017998 * centuries**3
+        2306.2181 * centuries + 0.30188 * centuries**2 + 0.017998 * centuries**3
     ) * arcseconds_to_radians
 
     z = (
-        2306.2181 * centuries
-        + 1.09468 * centuries**2
-        + 0.018203 * centuries**3
+        2306.2181 * centuries + 1.09468 * centuries**2 + 0.018203 * centuries**3
     ) * arcseconds_to_radians
 
     theta = (
-        2004.3109 * centuries
-        - 0.42665 * centuries**2
-        - 0.041833 * centuries**3
+        2004.3109 * centuries - 0.42665 * centuries**2 - 0.041833 * centuries**3
     ) * arcseconds_to_radians
 
     alpha = math.radians(right_ascension_degrees)
@@ -233,18 +212,12 @@ def precess_j2000_to_mean_of_date(
 
     a = math.cos(delta) * math.sin(alpha_plus_zeta)
 
-    b = (
-        math.cos(theta)
-        * math.cos(delta)
-        * math.cos(alpha_plus_zeta)
-        - math.sin(theta) * math.sin(delta)
+    b = math.cos(theta) * math.cos(delta) * math.cos(alpha_plus_zeta) - math.sin(theta) * math.sin(
+        delta
     )
 
-    c = (
-        math.sin(theta)
-        * math.cos(delta)
-        * math.cos(alpha_plus_zeta)
-        + math.cos(theta) * math.sin(delta)
+    c = math.sin(theta) * math.cos(delta) * math.cos(alpha_plus_zeta) + math.cos(theta) * math.sin(
+        delta
     )
 
     precessed_alpha = math.atan2(a, b) + z
@@ -274,33 +247,22 @@ def reference_altaz(case: ObservationCase) -> HorizontalPosition:
         - centuries**3 / 38710000.0
     ) % 360.0
 
-    local_sidereal_degrees = (
-        gmst_degrees + case.longitude_degrees
-    ) % 360.0
+    local_sidereal_degrees = (gmst_degrees + case.longitude_degrees) % 360.0
 
-    hour_angle = math.radians(
-        (local_sidereal_degrees - right_ascension) % 360.0
-    )
+    hour_angle = math.radians((local_sidereal_degrees - right_ascension) % 360.0)
     declination_radians = math.radians(declination)
     latitude = math.radians(case.latitude_degrees)
 
-    sin_altitude = (
-        math.sin(declination_radians) * math.sin(latitude)
-        + math.cos(declination_radians)
-        * math.cos(latitude)
-        * math.cos(hour_angle)
-    )
+    sin_altitude = math.sin(declination_radians) * math.sin(latitude) + math.cos(
+        declination_radians
+    ) * math.cos(latitude) * math.cos(hour_angle)
 
-    altitude = math.asin(
-        max(-1.0, min(1.0, sin_altitude))
-    )
+    altitude = math.asin(max(-1.0, min(1.0, sin_altitude)))
 
     azimuth = math.atan2(
         -math.sin(hour_angle) * math.cos(declination_radians),
         math.sin(declination_radians) * math.cos(latitude)
-        - math.cos(declination_radians)
-        * math.sin(latitude)
-        * math.cos(hour_angle),
+        - math.cos(declination_radians) * math.sin(latitude) * math.cos(hour_angle),
     )
 
     return HorizontalPosition(
@@ -322,18 +284,12 @@ def angular_separation_arcseconds(
     altitude_2 = math.radians(second.altitude_degrees)
 
     azimuth_difference = math.radians(
-        (
-            first.azimuth_degrees
-            - second.azimuth_degrees
-            + 180.0
-        ) % 360.0 - 180.0
+        (first.azimuth_degrees - second.azimuth_degrees + 180.0) % 360.0 - 180.0
     )
 
     haversine = (
         math.sin((altitude_2 - altitude_1) / 2.0) ** 2
-        + math.cos(altitude_1)
-        * math.cos(altitude_2)
-        * math.sin(azimuth_difference / 2.0) ** 2
+        + math.cos(altitude_1) * math.cos(altitude_2) * math.sin(azimuth_difference / 2.0) ** 2
     )
 
     haversine = max(0.0, min(1.0, haversine))
@@ -352,9 +308,7 @@ class SkyfieldAdapter:
             from skyfield.api import Star, load_file, wgs84
             from skyfield.api import load as skyfield_load
         except ImportError as exc:
-            raise AdapterUnavailable(
-                "Skyfield is not installed."
-            ) from exc
+            raise AdapterUnavailable("Skyfield is not installed.") from exc
 
         ephemeris_path = cache_dir / SKYFIELD_EPHEMERIS
 
@@ -372,9 +326,7 @@ class SkyfieldAdapter:
             self._earth = self._ephemeris["earth"]
             self.version = importlib.metadata.version("skyfield")
         except Exception as exc:
-            raise AdapterUnavailable(
-                f"Could not initialize Skyfield: {exc}"
-            ) from exc
+            raise AdapterUnavailable(f"Could not initialize Skyfield: {exc}") from exc
 
     def calculate(self, case: ObservationCase) -> HorizontalPosition:
         star = self._star_type(
@@ -390,12 +342,7 @@ class SkyfieldAdapter:
 
         moment = self._timescale.from_datetime(case.observed_at_utc)
 
-        apparent = (
-            (self._earth + observer)
-            .at(moment)
-            .observe(star)
-            .apparent()
-        )
+        apparent = (self._earth + observer).at(moment).observe(star).apparent()
 
         altitude, azimuth, _ = apparent.altaz(pressure_mbar=0.0)
 
@@ -417,9 +364,7 @@ class AstropyAdapter:
             from astropy.time import Time
             from astropy.utils import iers
         except ImportError as exc:
-            raise AdapterUnavailable(
-                "Astropy is not installed."
-            ) from exc
+            raise AdapterUnavailable("Astropy is not installed.") from exc
 
         try:
             iers.conf.auto_download = False
@@ -430,9 +375,7 @@ class AstropyAdapter:
             self._time = Time
             self.version = importlib.metadata.version("astropy")
         except Exception as exc:
-            raise AdapterUnavailable(
-                f"Could not initialize Astropy: {exc}"
-            ) from exc
+            raise AdapterUnavailable(f"Could not initialize Astropy: {exc}") from exc
 
     def calculate(self, case: ObservationCase) -> HorizontalPosition:
         units = self._units
@@ -474,9 +417,7 @@ class PyEphemAdapter:
         try:
             import ephem
         except ImportError as exc:
-            raise AdapterUnavailable(
-                "PyEphem is not installed."
-            ) from exc
+            raise AdapterUnavailable("PyEphem is not installed.") from exc
 
         self._ephem = ephem
         self.version = importlib.metadata.version("ephem")
@@ -485,23 +426,15 @@ class PyEphemAdapter:
         ephem = self._ephem
 
         observer = ephem.Observer()
-        observer.lat = ephem.degrees(
-            math.radians(case.latitude_degrees)
-        )
-        observer.lon = ephem.degrees(
-            math.radians(case.longitude_degrees)
-        )
+        observer.lat = ephem.degrees(math.radians(case.latitude_degrees))
+        observer.lon = ephem.degrees(math.radians(case.longitude_degrees))
         observer.elevation = case.elevation_meters
         observer.pressure = 0.0
         observer.date = case.observed_at_utc.replace(tzinfo=None)
 
         star = ephem.FixedBody()
-        star._ra = ephem.hours(
-            math.radians(case.right_ascension_degrees)
-        )
-        star._dec = ephem.degrees(
-            math.radians(case.declination_degrees)
-        )
+        star._ra = ephem.hours(math.radians(case.right_ascension_degrees))
+        star._dec = ephem.degrees(math.radians(case.declination_degrees))
         star._epoch = ephem.J2000
         star.compute(observer)
 
@@ -612,9 +545,7 @@ def build_adapters(
         except AdapterUnavailable as exc:
             unavailable[key] = str(exc)
         except Exception as exc:
-            unavailable[key] = (
-                f"Unexpected initialization error: {exc}"
-            )
+            unavailable[key] = f"Unexpected initialization error: {exc}"
 
     return adapters, unavailable
 
@@ -625,18 +556,15 @@ def prepare_skyfield_data(cache_dir: Path) -> None:
         from skyfield.api import Loader
     except ImportError as exc:
         raise SystemExit(
-            "Skyfield is not installed. "
-            "Install requirements-evaluation.txt first."
+            "Skyfield is not installed. Install requirements-evaluation.txt first."
         ) from exc
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     loader = Loader(str(cache_dir), verbose=True)
     loader(SKYFIELD_EPHEMERIS)
 
-    print(
-        "Skyfield ephemeris is ready: "
-        f"{cache_dir / SKYFIELD_EPHEMERIS}"
-    )
+    print(f"Resolved cache directory: {cache_dir.resolve()}")
+    print(f"Skyfield ephemeris is ready: {cache_dir / SKYFIELD_EPHEMERIS}")
 
 
 def build_report(
@@ -657,9 +585,7 @@ def build_report(
                 "IAU 1976 J2000-to-date precession, GMST approximation, "
                 "and spherical AltAz conversion"
             ),
-            "reference_coordinate_assumption": (
-                "J2000-equivalent fixed-star coordinates"
-            ),
+            "reference_coordinate_assumption": ("J2000-equivalent fixed-star coordinates"),
             "reference_limitations": [
                 "stellar proper motion not modeled",
                 "nutation not modeled",
@@ -673,8 +599,7 @@ def build_report(
             "iterations_per_case": iterations,
             "performance_measurement": {
                 "timing": (
-                    "perf_counter; tracemalloc disabled; "
-                    "five warm-up calculations per case"
+                    "perf_counter; tracemalloc disabled; five warm-up calculations per case"
                 ),
                 "allocation": (
                     "separate tracemalloc pass; incremental peak above "
@@ -754,17 +679,15 @@ def build_report(
                     "performance": performance,
                 }
 
-                summary["passed_reference"] = (
-                    summary["passed_reference"] and passed
-                )
+                summary["passed_reference"] = summary["passed_reference"] and passed
 
                 summary["maximum_reference_error_arcseconds"] = max(
                     summary["maximum_reference_error_arcseconds"],
                     error,
                 )
 
-                summary["mean_calculation_microseconds"] += (
-                    performance["mean_microseconds"] / len(cases)
+                summary["mean_calculation_microseconds"] += performance["mean_microseconds"] / len(
+                    cases
                 )
 
                 summary["p95_calculation_microseconds"] = max(
@@ -796,7 +719,7 @@ def build_report(
         engine_names = list(positions)
 
         for first_index, first_name in enumerate(engine_names):
-            for second_name in engine_names[first_index + 1:]:
+            for second_name in engine_names[first_index + 1 :]:
                 separation = angular_separation_arcseconds(
                     positions[first_name],
                     positions[second_name],
@@ -809,24 +732,15 @@ def build_report(
 
                 for engine_name in (first_name, second_name):
                     summary = engine_summary[engine_name]
-                    current_maximum = summary[
-                        "maximum_engine_agreement_arcseconds"
-                    ]
+                    current_maximum = summary["maximum_engine_agreement_arcseconds"]
 
-                    if (
-                        current_maximum is None
-                        or separation > current_maximum
-                    ):
-                        summary[
-                            "maximum_engine_agreement_arcseconds"
-                        ] = separation
+                    if current_maximum is None or separation > current_maximum:
+                        summary["maximum_engine_agreement_arcseconds"] = separation
 
         case_result["engine_agreement"] = {
             "engines_compared": engine_names,
             "maximum_pairwise_separation_arcseconds": (
-                maximum_pairwise_separation
-                if len(engine_names) >= 2
-                else None
+                maximum_pairwise_separation if len(engine_names) >= 2 else None
             ),
         }
 
@@ -840,9 +754,7 @@ def build_report(
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description=(
-            "Evaluate astronomy libraries using common observing cases."
-        )
+        description=("Evaluate astronomy libraries using common observing cases.")
     )
 
     parser.add_argument(
@@ -882,10 +794,7 @@ def main() -> int:
     parser.add_argument(
         "--prepare-skyfield-data",
         action="store_true",
-        help=(
-            "Explicitly download the Skyfield ephemeris. "
-            "Requires internet."
-        ),
+        help=("Explicitly download the Skyfield ephemeris. Requires internet."),
     )
 
     args = parser.parse_args()
@@ -899,11 +808,7 @@ def main() -> int:
 
     cases, tolerance = load_cases(args.cases)
 
-    selected = (
-        ["skyfield", "astropy", "pyephem"]
-        if args.engine == "all"
-        else [args.engine]
-    )
+    selected = ["skyfield", "astropy", "pyephem"] if args.engine == "all" else [args.engine]
 
     adapters, unavailable = build_adapters(
         selected,
@@ -949,22 +854,13 @@ def main() -> int:
 
     engines = report["engines"]
 
-    failures = [
-        name
-        for name, result in engines.items()
-        if not result["passed_reference"]
-    ]
+    failures = [name for name, result in engines.items() if not result["passed_reference"]]
 
     if failures:
-        print(
-            "\nReference failures: "
-            + ", ".join(failures)
-        )
+        print("\nReference failures: " + ", ".join(failures))
         return 1
 
-    print(
-        "\nAll initialized engines passed the reference tolerance."
-    )
+    print("\nAll initialized engines passed the reference tolerance.")
 
     return 0
 

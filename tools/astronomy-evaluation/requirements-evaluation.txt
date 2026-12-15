@@ -4,3 +4,4 @@
 skyfield>=1.55,<2
 astropy>=8.0,<9
 ephem>=4.2.1,<5
+jplephem>=2.22,<3

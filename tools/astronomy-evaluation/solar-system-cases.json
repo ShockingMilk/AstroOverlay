@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "description": "Solar-system evaluation cases for JPL Horizons and candidate-engine comparison.",
+  "reference_tolerance_arcseconds": 180.0,
+  "sidereal_time_tolerance_seconds": 10.0,
+  "horizon_threshold_degrees": 0.0,
+  "bodies": [
+    {"name": "sun", "horizons_id": "10"},
+    {"name": "moon", "horizons_id": "301"},
+    {"name": "mercury", "horizons_id": "199"},
+    {"name": "venus", "horizons_id": "299"},
+    {"name": "mars", "horizons_id": "499"},
+    {"name": "jupiter", "horizons_id": "599"},
+    {"name": "saturn", "horizons_id": "699"}
+  ],
+  "observers": [
+    {
+      "id": "ashburn",
+      "latitude_degrees": 39.0438,
+      "longitude_degrees": -77.4874,
+      "elevation_meters": 90.0,
+      "observed_at_utc": "2026-06-21T04:00:00Z"
+    },
+    {
+      "id": "sydney",
+      "latitude_degrees": -33.8688,
+      "longitude_degrees": 151.2093,
+      "elevation_meters": 58.0,
+      "observed_at_utc": "2026-12-21T14:00:00Z"
+    },
+    {
+      "id": "tromso",
+      "latitude_degrees": 69.6492,
+      "longitude_degrees": 18.9553,
+      "elevation_meters": 10.0,
+      "observed_at_utc": "2026-03-20T00:00:00Z"
+    }
+  ]
+}
