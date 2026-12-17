@@ -1,0 +1,107 @@
+{
+  "bodies": [
+    {
+      "horizons_id": "10",
+      "name": "sun"
+    },
+    {
+      "horizons_id": "301",
+      "name": "moon"
+    },
+    {
+      "horizons_id": "199",
+      "name": "mercury"
+    },
+    {
+      "horizons_id": "299",
+      "name": "venus"
+    },
+    {
+      "horizons_id": "499",
+      "name": "mars"
+    },
+    {
+      "horizons_id": "599",
+      "name": "jupiter"
+    },
+    {
+      "horizons_id": "699",
+      "name": "saturn"
+    }
+  ],
+  "description": "Boundary-condition cases discovered with the local Skyfield adapter. Each observer timestamp is crossed with all seven solar-system targets.",
+  "discovery": {
+    "azimuth_wrap_candidate_degrees": 359.9786234251554,
+    "azimuth_wrap_distance_from_north_degrees": 0.021376574844680363,
+    "horizon_target_altitudes_degrees": [
+      -0.05,
+      0.05
+    ],
+    "kernel_coverage_end_sample_utc": "2026-12-21T23:00:00+00:00",
+    "kernel_coverage_start_sample_utc": "2026-03-20T01:00:00+00:00",
+    "method": "Skyfield candidate search; JPL Horizons references must be prepared separately.",
+    "zenith_candidate_altitude_degrees": 89.95804852895499
+  },
+  "horizon_threshold_degrees": 0.0,
+  "observers": [
+    {
+      "elevation_meters": 90.0,
+      "id": "horizon-above",
+      "latitude_degrees": 39.0438,
+      "longitude_degrees": -77.4874,
+      "observed_at_utc": "2026-06-21T00:33:41.411132Z"
+    },
+    {
+      "elevation_meters": 90.0,
+      "id": "horizon-below",
+      "latitude_degrees": 39.0438,
+      "longitude_degrees": -77.4874,
+      "observed_at_utc": "2026-06-21T00:34:17.446289Z"
+    },
+    {
+      "elevation_meters": 0.0,
+      "id": "zenith-nearby",
+      "latitude_degrees": 23.4393,
+      "longitude_degrees": 0.0,
+      "observed_at_utc": "2026-06-21T12:02:00Z"
+    },
+    {
+      "elevation_meters": 10.0,
+      "id": "azimuth-wrap-north",
+      "latitude_degrees": 69.6492,
+      "longitude_degrees": 18.9553,
+      "observed_at_utc": "2026-06-21T22:46:00Z"
+    },
+    {
+      "elevation_meters": 10.0,
+      "id": "high-latitude-tromso",
+      "latitude_degrees": 69.6492,
+      "longitude_degrees": 18.9553,
+      "observed_at_utc": "2026-06-21T12:00:00Z"
+    },
+    {
+      "elevation_meters": 20.0,
+      "id": "high-latitude-longyearbyen",
+      "latitude_degrees": 78.2232,
+      "longitude_degrees": 15.6469,
+      "observed_at_utc": "2026-06-21T12:00:00Z"
+    },
+    {
+      "elevation_meters": 90.0,
+      "id": "coverage-start-near",
+      "latitude_degrees": 39.0438,
+      "longitude_degrees": -77.4874,
+      "observed_at_utc": "2026-03-20T01:00:00Z"
+    },
+    {
+      "elevation_meters": 90.0,
+      "id": "coverage-end-near",
+      "latitude_degrees": 39.0438,
+      "longitude_degrees": -77.4874,
+      "observed_at_utc": "2026-12-21T23:00:00Z"
+    }
+  ],
+  "reference_tolerance_arcseconds": 180.0,
+  "schema_version": 1,
+  "sidereal_time_tolerance_seconds": 10.0
+}
