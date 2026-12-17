@@ -1,83 +1,58 @@
 # Stellar catalog foundation — Gaia DR4
 
-## Selection
+## Source and selection
 
-AstroOverlay uses Gaia Data Release 4 (DR4) `gaia_source` as its initial
-high-precision stellar catalog source. DR4 contains a high-quality main
-`gaia_source` subset of approximately two billion sources, while the complete
-release contains additional sources and specialized products. The release's
-astrometric reference epoch is J2017.5 in TCB.
-
-Official references:
+AstroOverlay uses Gaia DR4 `gaia_source` as its initial high-precision stellar
+catalog. Its astrometric reference epoch is J2017.5 TCB. The official DR4 schema
+is authoritative for available fields:
 
 - [Gaia DR4 documentation](https://gea.esac.esa.int/archive/documentation/GDR4/)
 - [Gaia Archive](https://gea.esac.esa.int/archive/)
-- [Gaia@AIP data access guide](https://gaia.aip.de/cms/services/download/)
-- [Gaia@AIP DR4 catalogue overview](https://gaia.aip.de/files/cms/data/catalogues/)
+- [IAU 2006 Resolution B3](https://www.iau.org/static/resolutions/IAU2006_Resol3.pdf)
 
-Gaia DR4 is a much larger and richer release than DR3. Do not attempt to
-mirror the full release as part of normal AstroOverlay installation. Prepare
-purpose-built local extracts for the observing use case and magnitude limit.
+Do not mirror the entire release during normal installation. Prepare local
+extracts sized for the observing use case.
 
-## Data licensing and acknowledgement
+## Implemented data
 
-The official DR4 documentation links to a release-specific data licence and
-catalogue DOI. Before distributing a prebuilt catalog extract, check the
-current DR4 licence text and required acknowledgement at the official source.
-Record the release, query, retrieval date, source file, and acknowledgement
-with every generated catalog. Do not infer the licence of DR4 from an older
-Gaia release or from the licence of the AstroOverlay software itself.
+The local SQLite catalog retains stable IDs (`gaia_dr4:<source_id>`), positions,
+photometry, proper motions, parallax, `ruwe`, `astrometric_gof_al`,
+`astrometric_params`, `unreliable_astrometry`, and each row's `ref_epoch`.
+Quality flags are preserved rather than silently filtering sources.
+`unreliable_astrometry` may be null or true for sources that remain useful;
+do not blanket-exclude it. RUWE is retained but should not be treated as the
+only quality statistic.
 
-## First implementation scope
+The database uses a 3-D unit-vector R*Tree for candidate selection followed by
+exact great-circle filtering. CSV and gzip CSV imports are offline; there is no
+automatic download.
 
-This implementation provides:
+## Time scale
 
-- A catalog-independent `StellarObject` model with stable IDs of the form
-  `gaia_dr4:<source_id>`.
-- Preservation of Gaia astrometry, photometry, quality indicators, and source
-  flags where supplied by the export.
-- A local SQLite catalog with a three-dimensional unit-vector R*Tree spatial
-  index. This allows cone searches without a heavyweight astronomy database
-  dependency. It is an initial local index, not a replacement for Gaia's
-  HEALPix-tessellated bulk products.
-- Exact great-circle filtering after the R*Tree candidate search.
-- Proper-motion propagation using Gaia's `pmra` (the RA component including
-  cos(dec)) and `pmdec` values. The implementation uses a tangent-plane
-  unit-vector update, which behaves at the celestial poles and across RA zero.
-- CSV and gzip-CSV ingestion. No network access or automatic download occurs.
+Gaia `ref_epoch` is a Julian year on TCB, not UTC. Observation datetimes are
+converted with Skyfield's bundled time-scale data from UTC to TDB, then to TCB
+using the IAU-defined relation:
 
-The importer deliberately preserves quality flags rather than silently
-excluding sources. Application-level quality policy can be tuned and tested
-later for visual overlays and plate solving.
+`TDB = TCB - LB * (JD_TCB - T0) * 86400 + TDB0`
 
-## Current astrometric limitations
+where `LB = 1.550519768e-8`, `T0 = 2443144.5003725`, and
+`TDB0 = -6.55e-5 seconds`. This is local and does not download time data.
 
-The first proper-motion propagation applies the two catalog proper-motion
-components. Measured parallaxes are retained as published, including negative
-measurements that can occur from astrometric noise. It does not yet apply parallax/topocentric displacement, radial
-velocity perspective effects, acceleration/non-single-star solutions,
-uncertainty propagation, or a complete TCB time-scale conversion. The
-observation interval currently uses UTC elapsed Julian years as a close
-engineering approximation to TCB for this initial display/catalog-query
-layer. This must not be treated as a precision astrometric solution for
-plate-solving validation. Those effects will be addressed before the catalog
-is used as the sole astrometric reference for precision camera calibration.
+Proper motion currently uses `pmra` (including cos(dec)) and `pmdec` with a
+spherical tangent update. Parallax/topocentric displacement, radial-velocity
+perspective effects, acceleration/non-single-star solutions, and uncertainty
+propagation are not yet applied. This is not yet the sole astrometric reference
+for precision plate-solving validation.
 
-A source without both proper-motion components is returned at its catalog
-coordinates. Missing proper motion is not interpreted as zero motion for a
-precision solution; the record retains the missing values so callers can
-identify it.
+## Gaia Archive pilot query
 
-## Preparing a pilot extract
-
-Use the Gaia Archive ADQL interface or Gaia@AIP to query the `gaiadr4.gaia_source`
-table. Start with a modest all-sky bright-star pilot (for example, G <= 12)
-before choosing a deeper magnitude limit. A suitable export contains these
-columns:
+Start with a small bright-star pilot. This query uses valid DR4 column names,
+includes the per-source reference epoch, and requests a representative sample:
 
 ```sql
-SELECT
+SELECT TOP 1000
     source_id,
+    ref_epoch,
     ra,
     dec,
     pmra,
@@ -87,22 +62,22 @@ SELECT
     phot_bp_mean_mag,
     phot_rp_mean_mag,
     ruwe,
-    astrometric_params_solved,
-    duplicated_source,
+    astrometric_gof_al,
+    astrometric_params,
     unreliable_astrometry
 FROM gaiadr4.gaia_source
 WHERE phot_g_mean_mag <= 12
   AND ra IS NOT NULL
   AND dec IS NOT NULL
+ORDER BY random_index
 ```
 
-Export the result as CSV. The query is a starting point; review the DR4 data
-model and known-issues documentation before adopting a production quality
-filter. Do not add a blanket RUWE or astrometric-solution filter without
-measuring its effect on completeness, especially for bright stars, crowded
-fields, binaries, and specialized DR4 source solutions.
+After validating the export and estimating size, remove `TOP 1000` for the
+larger extract. Do not add blanket quality filters without measuring their
+effect on completeness, especially for bright stars, crowded fields, binaries,
+and specialized source solutions.
 
-Import the downloaded file locally:
+Export as CSV and import:
 
 ```bash
 astrooverlay-catalog import-gaia-dr4-csv gaia-dr4-bright.csv \
@@ -110,42 +85,31 @@ astrooverlay-catalog import-gaia-dr4-csv gaia-dr4-bright.csv \
     --query-file gaia-dr4-bright.adql
 ```
 
-The importer records the source file SHA-256 and, when supplied, the exact ADQL
-query text in the generated catalog metadata. The importer refuses to overwrite
-an existing database. Use `--replace`
-only when intentionally rebuilding it:
+The importer requires `source_id`, `ref_epoch`, `ra`, and `dec`; the epoch is
+read per row, not supplied as a global override. It records the source SHA-256
+and query text when provided. Existing databases are not overwritten unless
+`--replace` is explicitly passed. If you created a database with the earlier
+experimental schema, rebuild it from the original CSV with `--replace`.
+
+Verify and query:
 
 ```bash
-astrooverlay-catalog import-gaia-dr4-csv gaia-dr4-bright.csv \
-    "$HOME/.cache/astrooverlay/catalogs/gaia-dr4-bright.sqlite" --replace
-```
+astrooverlay-catalog verify "$HOME/.cache/astrooverlay/catalogs/gaia-dr4-bright.sqlite"
 
-Inspect the catalog:
-
-```bash
-astrooverlay-catalog verify \
-    "$HOME/.cache/astrooverlay/catalogs/gaia-dr4-bright.sqlite"
-```
-
-Query a 2-degree cone centered at RA 5.5 hours, Dec +22 degrees:
-
-```bash
-astrooverlay-catalog cone \
-    "$HOME/.cache/astrooverlay/catalogs/gaia-dr4-bright.sqlite" \
+astrooverlay-catalog cone "$HOME/.cache/astrooverlay/catalogs/gaia-dr4-bright.sqlite" \
     --ra-hours 5.5 --dec-degrees 22 --radius-degrees 2 \
     --max-magnitude 12 --limit 200
 ```
 
-Catalog files are user-prepared data and must not be committed to the source
-repository. Keep the original downloaded export and its query details so the
-SQLite catalog can be reproduced.
+Before distributing prebuilt extracts, check the current DR4-specific licence
+and acknowledgement requirements. Preserve the source export and ADQL query;
+catalog data should not be committed to the source repository.
 
 ## Next work
 
-1. Validate a real Gaia DR4 pilot export against the live archive schema.
-2. Benchmark SQLite build size, import time, cone-query latency, and memory.
-3. Add explicit magnitude/quality policies and sky-region bulk preparation.
-4. Evaluate HEALPix/Parquet tile ingestion for larger catalogs while retaining
-   the local query interface.
-5. Add parallax and full time-scale-aware astrometry before plate-solving use.
-6. Cross-identify bright stars with Tycho-2 and external astrometric references.
+1. Validate a real DR4 pilot export against the live archive.
+2. Benchmark import time, database size, query latency, and memory.
+3. Add explicit magnitude/quality policies and regional bulk preparation.
+4. Evaluate HEALPix/Parquet tiles for larger catalogs.
+5. Add full space-motion and uncertainty handling before plate-solving use.
+6. Cross-identify bright stars with Tycho-2 and external references.

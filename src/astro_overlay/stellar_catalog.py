@@ -1,4 +1,4 @@
-"""Offline stellar catalog models, proper-motion propagation, and SQLite lookup."""
+"""Offline stellar catalog models, TCB-aware proper motion, and SQLite lookup."""
 
 from __future__ import annotations
 
@@ -9,18 +9,39 @@ import tempfile
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
+
+from skyfield.api import load
 
 from astro_overlay.coordinates import EquatorialCoordinate
 
-GAIA_DR4_REFERENCE_EPOCH_UTC = datetime(2017, 7, 2, 9, 0, tzinfo=UTC)
 JULIAN_YEAR_DAYS = 365.25
 MAS_TO_RADIANS = math.pi / (180.0 * 3_600_000.0)
+TCB_LB = 1.550519768e-8
+TCB_T0_JD = 2443144.5003725
+TDB0_SECONDS = -6.55e-5
+J2000_JD = 2451545.0
+
+
+@lru_cache(maxsize=1)
+def _timescale():
+    return load.timescale(builtin=True)
+
+
+def utc_to_tcb_jyear(observed_at: datetime) -> float:
+    """Convert an aware datetime to Julian year TCB using bundled Skyfield data."""
+    if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+        raise ValueError("observed_at must be timezone-aware.")
+    t = _timescale().from_datetime(observed_at.astimezone(UTC))
+    jd_tdb = float(t.tdb)
+    jd_tcb = (jd_tdb - TCB_LB * TCB_T0_JD - TDB0_SECONDS / 86400.0) / (1.0 - TCB_LB)
+    return 2000.0 + (jd_tcb - J2000_JD) / JULIAN_YEAR_DAYS
 
 
 @dataclass(frozen=True, slots=True)
 class StellarObject:
-    """A Gaia-derived stellar record, with astrometry at its catalog epoch."""
+    """A Gaia-derived stellar record at its per-source catalog epoch."""
 
     source_id: int
     right_ascension_degrees: float
@@ -32,8 +53,8 @@ class StellarObject:
     proper_motion_dec_mas_per_year: float | None = None
     parallax_mas: float | None = None
     ruwe: float | None = None
-    astrometric_params_solved: int | None = None
-    duplicated_source: bool | None = None
+    astrometric_gof_al: float | None = None
+    astrometric_params: int | None = None
     unreliable_astrometry: bool | None = None
     reference_epoch_jyear: float = 2017.5
 
@@ -57,6 +78,7 @@ class StellarObject:
             "proper_motion_dec_mas_per_year",
             "parallax_mas",
             "ruwe",
+            "astrometric_gof_al",
         ):
             value = getattr(self, name)
             if value is not None and not math.isfinite(value):
@@ -66,7 +88,6 @@ class StellarObject:
 
     @property
     def object_id(self) -> str:
-        """Stable, release-namespaced identifier."""
         return f"gaia_dr4:{self.source_id}"
 
     @property
@@ -76,52 +97,35 @@ class StellarObject:
             and self.proper_motion_dec_mas_per_year is not None
         )
 
-    def coordinates_at(self, observed_at: datetime) -> EquatorialCoordinate:
-        """Propagate the catalog position using Gaia's two-component proper motion.
+    @property
+    def catalog_coordinates(self) -> EquatorialCoordinate:
+        return EquatorialCoordinate(self.right_ascension_degrees / 15.0, self.declination_degrees)
 
-        The calculation uses a spherical unit-vector tangent-plane update. It
-        avoids division by cos(dec), including close to either celestial pole.
-        Parallax, radial velocity, perspective acceleration, and relativistic
-        frame effects are deliberately not applied by this first catalog layer.
-        """
+    def coordinates_at(self, observed_at: datetime) -> EquatorialCoordinate:
         if observed_at.tzinfo is None or observed_at.utcoffset() is None:
             raise ValueError("observed_at must be timezone-aware.")
         if not self.has_full_proper_motion:
             return self.catalog_coordinates
-
-        elapsed_years = (
-            observed_at.astimezone(UTC) - GAIA_DR4_REFERENCE_EPOCH_UTC
-        ).total_seconds() / (JULIAN_YEAR_DAYS * 86400.0)
-        # Gaia DR4's formal epoch is J2017.5 in TCB. UTC elapsed years are a
-        # sub-second approximation to TCB elapsed years for this display layer.
-        elapsed_years += 2017.5 - self.reference_epoch_jyear
-
-        ra = math.radians(self.right_ascension_degrees)
-        dec = math.radians(self.declination_degrees)
-        cos_dec = math.cos(dec)
-        position = [cos_dec * math.cos(ra), cos_dec * math.sin(ra), math.sin(dec)]
+        years = utc_to_tcb_jyear(observed_at) - self.reference_epoch_jyear
+        ra, dec = math.radians(self.right_ascension_degrees), math.radians(self.declination_degrees)
+        cd = math.cos(dec)
+        pos = [cd * math.cos(ra), cd * math.sin(ra), math.sin(dec)]
         east = [-math.sin(ra), math.cos(ra), 0.0]
-        north = [-math.sin(dec) * math.cos(ra), -math.sin(dec) * math.sin(ra), cos_dec]
-        pm_ra = self.proper_motion_ra_mas_per_year or 0.0
-        pm_dec = self.proper_motion_dec_mas_per_year or 0.0
-        scale = elapsed_years * MAS_TO_RADIANS
-        moved = [position[i] + scale * (pm_ra * east[i] + pm_dec * north[i]) for i in range(3)]
-        norm = math.sqrt(sum(component * component for component in moved))
-        x, y, z = (component / norm for component in moved)
-        propagated_ra = math.degrees(math.atan2(y, x)) % 360.0
-        propagated_dec = math.degrees(math.asin(max(-1.0, min(1.0, z))))
-        return EquatorialCoordinate(propagated_ra / 15.0, propagated_dec)
-
-    @property
-    def catalog_coordinates(self) -> EquatorialCoordinate:
+        north = [-math.sin(dec) * math.cos(ra), -math.sin(dec) * math.sin(ra), cd]
+        pmra = self.proper_motion_ra_mas_per_year or 0.0
+        pmdec = self.proper_motion_dec_mas_per_year or 0.0
+        scale = years * MAS_TO_RADIANS
+        moved = [pos[i] + scale * (pmra * east[i] + pmdec * north[i]) for i in range(3)]
+        norm = math.sqrt(sum(v * v for v in moved))
+        x, y, z = (v / norm for v in moved)
         return EquatorialCoordinate(
-            self.right_ascension_degrees / 15.0,
-            self.declination_degrees,
+            math.degrees(math.atan2(y, x)) % 360.0 / 15.0,
+            math.degrees(math.asin(max(-1.0, min(1.0, z)))),
         )
 
 
 class SQLiteStarCatalog:
-    """Read-only-friendly SQLite catalog with a 3-D unit-sphere R*Tree index."""
+    """Read-only SQLite catalog with a 3-D unit-sphere R*Tree."""
 
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = Path(database_path).expanduser()
@@ -130,40 +134,40 @@ class SQLiteStarCatalog:
         self._validate_schema()
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(f"{self.database_path.resolve().as_uri()}?mode=ro", uri=True)
-        connection.row_factory = sqlite3.Row
-        return connection
+        c = sqlite3.connect(f"{self.database_path.resolve().as_uri()}?mode=ro", uri=True)
+        c.row_factory = sqlite3.Row
+        return c
 
     def _validate_schema(self) -> None:
-        with self._connect() as connection:
+        with self._connect() as c:
             tables = {
-                row[0]
-                for row in connection.execute(
-                    "SELECT name FROM sqlite_master WHERE type IN ('table', 'view')"
-                )
+                r[0]
+                for r in c.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view')")
             }
-            required = {"stars", "star_spatial_index", "catalog_metadata"}
-            if not required.issubset(tables):
+            if not {"stars", "star_spatial_index", "catalog_metadata"} <= tables:
                 raise ValueError("File is not a supported AstroOverlay stellar catalog.")
+            columns = {r[1] for r in c.execute("PRAGMA table_info(stars)")}
+            if not {"astrometric_params", "astrometric_gof_al", "reference_epoch_jyear"} <= columns:
+                raise ValueError(
+                    "Catalog schema is outdated. Rebuild it from the Gaia CSV with --replace."
+                )
 
     @property
     def star_count(self) -> int:
-        with self._connect() as connection:
-            return int(connection.execute("SELECT COUNT(*) FROM stars").fetchone()[0])
+        with self._connect() as c:
+            return int(c.execute("SELECT COUNT(*) FROM stars").fetchone()[0])
 
     @property
     def metadata(self) -> dict[str, str]:
-        with self._connect() as connection:
+        with self._connect() as c:
             return {
-                str(row["key"]): str(row["value"])
-                for row in connection.execute("SELECT key, value FROM catalog_metadata")
+                str(r["key"]): str(r["value"])
+                for r in c.execute("SELECT key,value FROM catalog_metadata")
             }
 
     def get(self, source_id: int) -> StellarObject | None:
-        with self._connect() as connection:
-            row = connection.execute(
-                "SELECT * FROM stars WHERE source_id = ?", (source_id,)
-            ).fetchone()
+        with self._connect() as c:
+            row = c.execute("SELECT * FROM stars WHERE source_id=?", (source_id,)).fetchone()
         return _row_to_star(row) if row else None
 
     def query_cone(
@@ -175,13 +179,6 @@ class SQLiteStarCatalog:
         max_magnitude: float | None = None,
         limit: int | None = None,
     ) -> list[StellarObject]:
-        """Return stars within an angular cone, ordered by angular distance.
-
-        The R*Tree performs a conservative Cartesian bounding-box search;
-        exact great-circle separation is applied afterward. The candidate cone
-        is expanded by the largest catalog proper motion to avoid missing fast
-        movers before their coordinates are propagated.
-        """
         if not math.isfinite(radius_degrees) or not 0 < radius_degrees <= 180:
             raise ValueError("radius_degrees must be in (0, 180].")
         if max_magnitude is not None and not math.isfinite(max_magnitude):
@@ -192,55 +189,55 @@ class SQLiteStarCatalog:
             observed_at.tzinfo is None or observed_at.utcoffset() is None
         ):
             raise ValueError("observed_at must be timezone-aware.")
-
-        ra = center.right_ascension_hours * math.pi / 12.0
-        dec = math.radians(center.declination_degrees)
+        ra, dec = (
+            center.right_ascension_hours * math.pi / 12,
+            math.radians(center.declination_degrees),
+        )
         cx, cy, cz = math.cos(dec) * math.cos(ra), math.cos(dec) * math.sin(ra), math.sin(dec)
-        with self._connect() as connection:
-            max_pm_ra, max_pm_dec = connection.execute(
-                "SELECT MAX(ABS(pmra)), MAX(ABS(pmdec)) FROM stars"
+        with self._connect() as c:
+            maxra, maxdec, minepoch, maxepoch = c.execute(
+                
+                    "SELECT MAX(ABS(pmra)), MAX(ABS(pmdec)), "
+                    "MIN(reference_epoch_jyear), MAX(reference_epoch_jyear) "
+                    "FROM stars"
+                
             ).fetchone()
             padding = 0.0
-            if observed_at is not None and (max_pm_ra is not None or max_pm_dec is not None):
-                years = abs(
-                    (observed_at.astimezone(UTC) - GAIA_DR4_REFERENCE_EPOCH_UTC).total_seconds()
-                ) / (JULIAN_YEAR_DAYS * 86400.0)
-                maximum_motion = math.hypot(max_pm_ra or 0.0, max_pm_dec or 0.0)
-                padding = maximum_motion * years / 3_600_000.0
+            if observed_at is not None and (maxra is not None or maxdec is not None):
+                epoch = utc_to_tcb_jyear(observed_at)
+                years = max(abs(epoch - float(minepoch)), abs(epoch - float(maxepoch)))
+                padding = math.hypot(maxra or 0.0, maxdec or 0.0) * years / 3_600_000.0
             search_radius = min(180.0, radius_degrees + padding + 1e-7)
-            chord = 2.0 * math.sin(math.radians(search_radius) / 2.0)
-            rows = connection.execute(
-                """SELECT s.* FROM star_spatial_index i
-                   JOIN stars s ON s.id = i.id
-                   WHERE i.min_x <= ? AND i.max_x >= ?
-                     AND i.min_y <= ? AND i.max_y >= ?
-                     AND i.min_z <= ? AND i.max_z >= ?""",
+            chord = 2 * math.sin(math.radians(search_radius) / 2)
+            rows = c.execute(
+                """SELECT s.* FROM star_spatial_index i JOIN stars s ON s.id=i.id
+                WHERE i.min_x<=? AND i.max_x>=? AND i.min_y<=? AND i.max_y>=?
+                AND i.min_z<=? AND i.max_z>=?""",
                 (cx + chord, cx - chord, cy + chord, cy - chord, cz + chord, cz - chord),
             ).fetchall()
-
-        results: list[tuple[float, StellarObject]] = []
+        found: list[tuple[float, StellarObject]] = []
         for row in rows:
             star = _row_to_star(row)
             if max_magnitude is not None and (
                 star.g_magnitude is None or star.g_magnitude > max_magnitude
             ):
                 continue
-            coordinate = (
-                star.coordinates_at(observed_at)
-                if observed_at is not None
-                else star.catalog_coordinates
+            p = star.coordinates_at(observed_at) if observed_at else star.catalog_coordinates
+            pra, pdec = p.right_ascension_hours * math.pi / 12, math.radians(p.declination_degrees)
+            px, py, pz = (
+                math.cos(pdec) * math.cos(pra),
+                math.cos(pdec) * math.sin(pra),
+                math.sin(pdec),
             )
-            star_ra = coordinate.right_ascension_hours * math.pi / 12.0
-            star_dec = math.radians(coordinate.declination_degrees)
-            dot = math.sin(dec) * math.sin(star_dec) + math.cos(dec) * math.cos(
-                star_dec
-            ) * math.cos(star_ra - ra)
-            separation = math.degrees(math.acos(max(-1.0, min(1.0, dot))))
-            if separation <= radius_degrees:
-                results.append((separation, star))
-        results.sort(key=lambda item: (item[0], item[1].source_id))
-        selected = results if limit is None else results[:limit]
-        return [star for _, star in selected]
+            dot = cx * px + cy * py + cz * pz
+            cross = math.sqrt(
+                (cy * pz - cz * py) ** 2 + (cz * px - cx * pz) ** 2 + (cx * py - cy * px) ** 2
+            )
+            sep = math.degrees(math.atan2(cross, max(-1.0, min(1.0, dot))))
+            if sep <= radius_degrees:
+                found.append((sep, star))
+        found.sort(key=lambda pair: (pair[0], pair[1].source_id))
+        return [s for _, s in (found if limit is None else found[:limit])]
 
 
 def create_catalog_database(
@@ -250,121 +247,97 @@ def create_catalog_database(
     metadata: dict[str, str] | None = None,
     replace: bool = False,
 ) -> int:
-    """Create a catalog database from records using an atomic file replacement."""
     path = Path(database_path).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() and not replace:
         raise FileExistsError(f"Catalog already exists: {path}; pass replace=True to replace it.")
-
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".building", dir=path.parent
-    )
-    os.close(descriptor)
-    temporary_path = Path(temporary_name)
-    connection: sqlite3.Connection | None = sqlite3.connect(temporary_path)
+    fd, name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".building", dir=path.parent)
+    os.close(fd)
+    temp = Path(name)
+    conn: sqlite3.Connection | None = sqlite3.connect(temp)
     try:
-        connection.execute("PRAGMA journal_mode = DELETE")
-        connection.executescript(
-            """CREATE TABLE stars (
-                id INTEGER PRIMARY KEY,
-                source_id INTEGER NOT NULL UNIQUE,
-                ra_deg REAL NOT NULL,
-                dec_deg REAL NOT NULL,
-                g_mag REAL, bp_mag REAL, rp_mag REAL,
-                pmra REAL, pmdec REAL, parallax REAL, ruwe REAL,
-                astrometric_params_solved INTEGER,
-                duplicated_source INTEGER,
-                unreliable_astrometry INTEGER,
-                reference_epoch_jyear REAL NOT NULL
-            );
+        conn.executescript("""CREATE TABLE stars (
+            id INTEGER PRIMARY KEY, source_id INTEGER NOT NULL UNIQUE,
+            ra_deg REAL NOT NULL, dec_deg REAL NOT NULL, g_mag REAL, bp_mag REAL, rp_mag REAL,
+            pmra REAL, pmdec REAL, parallax REAL, ruwe REAL, astrometric_gof_al REAL,
+            astrometric_params INTEGER, unreliable_astrometry INTEGER,
+            reference_epoch_jyear REAL NOT NULL);
             CREATE VIRTUAL TABLE star_spatial_index USING rtree(
                 id, min_x, max_x, min_y, max_y, min_z, max_z
             );
-            CREATE TABLE catalog_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-            CREATE INDEX stars_source_id_idx ON stars(source_id);"""
-        )
+            CREATE TABLE catalog_metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+            CREATE INDEX stars_source_id_idx ON stars(source_id);""")
         count = 0
-        for star in records:
-            ra = math.radians(star.right_ascension_degrees)
-            dec = math.radians(star.declination_degrees)
+        for s in records:
+            ra, dec = math.radians(s.right_ascension_degrees), math.radians(s.declination_degrees)
             x, y, z = math.cos(dec) * math.cos(ra), math.cos(dec) * math.sin(ra), math.sin(dec)
-            cursor = connection.execute(
-                """INSERT INTO stars (
-                    source_id, ra_deg, dec_deg, g_mag, bp_mag, rp_mag,
-                    pmra, pmdec, parallax, ruwe, astrometric_params_solved,
-                    duplicated_source, unreliable_astrometry, reference_epoch_jyear
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            cur = conn.execute(
+                """INSERT INTO stars(source_id,ra_deg,dec_deg,g_mag,bp_mag,rp_mag,
+                pmra,pmdec,parallax,ruwe,astrometric_gof_al,astrometric_params,
+                unreliable_astrometry,reference_epoch_jyear) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
-                    star.source_id,
-                    star.right_ascension_degrees,
-                    star.declination_degrees,
-                    star.g_magnitude,
-                    star.bp_magnitude,
-                    star.rp_magnitude,
-                    star.proper_motion_ra_mas_per_year,
-                    star.proper_motion_dec_mas_per_year,
-                    star.parallax_mas,
-                    star.ruwe,
-                    star.astrometric_params_solved,
-                    _bool_to_int(star.duplicated_source),
-                    _bool_to_int(star.unreliable_astrometry),
-                    star.reference_epoch_jyear,
+                    s.source_id,
+                    s.right_ascension_degrees,
+                    s.declination_degrees,
+                    s.g_magnitude,
+                    s.bp_magnitude,
+                    s.rp_magnitude,
+                    s.proper_motion_ra_mas_per_year,
+                    s.proper_motion_dec_mas_per_year,
+                    s.parallax_mas,
+                    s.ruwe,
+                    s.astrometric_gof_al,
+                    s.astrometric_params,
+                    _bool_int(s.unreliable_astrometry),
+                    s.reference_epoch_jyear,
                 ),
             )
-            row_id = cursor.lastrowid
-            connection.execute(
-                "INSERT INTO star_spatial_index VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (row_id, x, x, y, y, z, z),
+            conn.execute(
+                "INSERT INTO star_spatial_index VALUES(?,?,?,?,?,?,?)",
+                (cur.lastrowid, x, x, y, y, z, z),
             )
             count += 1
         values = {
             "catalog": "Gaia DR4 gaia_source",
-            "reference_epoch": "J2017.5 TCB (UTC approximation used for proper-motion interval)",
+            "schema_version": "2",
+            "reference_epoch": "Per-row ref_epoch, Julian year TCB",
             "coordinate_frame": "Gaia-CRF4 / ICRS-aligned",
-            "position_semantics": (
-                "Catalog-epoch astrometric position; proper motion applied on query"
-            ),
             **(metadata or {}),
         }
-        connection.executemany(
-            "INSERT INTO catalog_metadata (key, value) VALUES (?, ?)",
-            sorted(values.items()),
-        )
-        connection.commit()
-        connection.close()
-        connection = None
-        os.replace(temporary_path, path)
+        conn.executemany("INSERT INTO catalog_metadata VALUES(?,?)", sorted(values.items()))
+        conn.commit()
+        conn.close()
+        conn = None
+        os.replace(temp, path)
         return count
     except Exception:
-        if connection is not None:
-            connection.rollback()
-            connection.close()
-        temporary_path.unlink(missing_ok=True)
+        if conn is not None:
+            conn.rollback()
+            conn.close()
+        temp.unlink(missing_ok=True)
         raise
 
 
-def _bool_to_int(value: bool | None) -> int | None:
+def _bool_int(value: bool | None) -> int | None:
     return None if value is None else int(value)
 
 
-def _row_to_star(row: sqlite3.Row) -> StellarObject:
+def _row_to_star(r: sqlite3.Row) -> StellarObject:
     return StellarObject(
-        source_id=int(row["source_id"]),
-        right_ascension_degrees=float(row["ra_deg"]),
-        declination_degrees=float(row["dec_deg"]),
-        g_magnitude=row["g_mag"],
-        bp_magnitude=row["bp_mag"],
-        rp_magnitude=row["rp_mag"],
-        proper_motion_ra_mas_per_year=row["pmra"],
-        proper_motion_dec_mas_per_year=row["pmdec"],
-        parallax_mas=row["parallax"],
-        ruwe=row["ruwe"],
-        astrometric_params_solved=row["astrometric_params_solved"],
-        duplicated_source=(
-            None if row["duplicated_source"] is None else bool(row["duplicated_source"])
-        ),
-        unreliable_astrometry=(
-            None if row["unreliable_astrometry"] is None else bool(row["unreliable_astrometry"])
-        ),
-        reference_epoch_jyear=float(row["reference_epoch_jyear"]),
+        source_id=int(r["source_id"]),
+        right_ascension_degrees=float(r["ra_deg"]),
+        declination_degrees=float(r["dec_deg"]),
+        g_magnitude=r["g_mag"],
+        bp_magnitude=r["bp_mag"],
+        rp_magnitude=r["rp_mag"],
+        proper_motion_ra_mas_per_year=r["pmra"],
+        proper_motion_dec_mas_per_year=r["pmdec"],
+        parallax_mas=r["parallax"],
+        ruwe=r["ruwe"],
+        astrometric_gof_al=r["astrometric_gof_al"],
+        astrometric_params=r["astrometric_params"],
+        unreliable_astrometry=None
+        if r["unreliable_astrometry"] is None
+        else bool(r["unreliable_astrometry"]),
+        reference_epoch_jyear=float(r["reference_epoch_jyear"]),
     )

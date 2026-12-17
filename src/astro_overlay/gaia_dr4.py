@@ -24,17 +24,9 @@ def import_gaia_dr4_csv(
     database_path: str | Path,
     *,
     replace: bool = False,
-    reference_epoch_jyear: float = 2017.5,
     query_description: str | None = None,
 ) -> GaiaImportReport:
-    """Import Gaia DR4 CSV exported from the ``gaiadr4.gaia_source`` table.
-
-    The input is expected to contain the column names listed in the catalog
-    guide. Plain CSV and gzip-compressed CSV are supported. The input is never
-    modified, and no network access is performed.
-    """
-    source = Path(source_file).expanduser()
-    destination = Path(database_path).expanduser()
+    source, destination = Path(source_file).expanduser(), Path(database_path).expanduser()
     if not source.is_file():
         raise FileNotFoundError(f"Gaia CSV file does not exist: {source}")
     opener = gzip.open if source.suffix.lower() == ".gz" else open
@@ -42,19 +34,17 @@ def import_gaia_dr4_csv(
         reader = csv.DictReader(stream)
         if reader.fieldnames is None:
             raise ValueError("Gaia CSV must include a header row.")
-        required = {"source_id", "ra", "dec"}
-        missing = required.difference(reader.fieldnames)
+        missing = {"source_id", "ref_epoch", "ra", "dec"} - set(reader.fieldnames)
         if missing:
             raise ValueError(f"Gaia CSV is missing required columns: {', '.join(sorted(missing))}")
-        records = _records(reader, reference_epoch_jyear)
         count = create_catalog_database(
             destination,
-            records,
+            _records(reader),
             replace=replace,
             metadata={
                 "source_file": source.name,
                 "source_release": "Gaia DR4",
-                "reference_epoch_jyear": str(reference_epoch_jyear),
+                "reference_epoch_source": "CSV ref_epoch (TCB Julian year)",
                 "import_format": "CSV",
                 "source_sha256": _sha256_file(source),
                 "query_description": query_description or "Not recorded",
@@ -63,56 +53,56 @@ def import_gaia_dr4_csv(
     return GaiaImportReport(destination, count, source)
 
 
-def _records(reader: csv.DictReader, epoch: float) -> Iterator[StellarObject]:
-    for line_number, row in enumerate(reader, start=2):
+def _records(reader: csv.DictReader) -> Iterator[StellarObject]:
+    for line, row in enumerate(reader, start=2):
         try:
             yield StellarObject(
                 source_id=int(_required(row, "source_id")),
+                reference_epoch_jyear=float(_required(row, "ref_epoch")),
                 right_ascension_degrees=float(_required(row, "ra")),
                 declination_degrees=float(_required(row, "dec")),
-                g_magnitude=_optional_float(row, "phot_g_mean_mag"),
-                bp_magnitude=_optional_float(row, "phot_bp_mean_mag"),
-                rp_magnitude=_optional_float(row, "phot_rp_mean_mag"),
-                proper_motion_ra_mas_per_year=_optional_float(row, "pmra"),
-                proper_motion_dec_mas_per_year=_optional_float(row, "pmdec"),
-                parallax_mas=_optional_float(row, "parallax"),
-                ruwe=_optional_float(row, "ruwe"),
-                astrometric_params_solved=_optional_int(row, "astrometric_params_solved"),
-                duplicated_source=_optional_bool(row, "duplicated_source"),
-                unreliable_astrometry=_optional_bool(row, "unreliable_astrometry"),
-                reference_epoch_jyear=epoch,
+                proper_motion_ra_mas_per_year=_float(row, "pmra"),
+                proper_motion_dec_mas_per_year=_float(row, "pmdec"),
+                parallax_mas=_float(row, "parallax"),
+                g_magnitude=_float(row, "phot_g_mean_mag"),
+                bp_magnitude=_float(row, "phot_bp_mean_mag"),
+                rp_magnitude=_float(row, "phot_rp_mean_mag"),
+                ruwe=_float(row, "ruwe"),
+                astrometric_gof_al=_float(row, "astrometric_gof_al"),
+                astrometric_params=_int(row, "astrometric_params"),
+                unreliable_astrometry=_bool(row, "unreliable_astrometry"),
             )
         except (TypeError, ValueError) as exc:
-            raise ValueError(f"Invalid Gaia CSV data on line {line_number}: {exc}") from exc
+            raise ValueError(f"Invalid Gaia CSV data on line {line}: {exc}") from exc
 
 
-def _required(row: dict[str, str | None], name: str) -> str:
-    value = row.get(name)
+def _required(row: dict[str, str | None], key: str) -> str:
+    value = row.get(key)
     if value is None or not value.strip():
-        raise ValueError(f"Required field {name!r} is empty.")
+        raise ValueError(f"Required field {key!r} is empty.")
     return value.strip()
 
 
-def _optional_float(row: dict[str, str | None], name: str) -> float | None:
-    value = row.get(name)
+def _float(row: dict[str, str | None], key: str) -> float | None:
+    value = row.get(key)
     return None if value is None or not value.strip() else float(value)
 
 
-def _optional_int(row: dict[str, str | None], name: str) -> int | None:
-    value = row.get(name)
+def _int(row: dict[str, str | None], key: str) -> int | None:
+    value = row.get(key)
     return None if value is None or not value.strip() else int(value)
 
 
-def _optional_bool(row: dict[str, str | None], name: str) -> bool | None:
-    value = row.get(name)
+def _bool(row: dict[str, str | None], key: str) -> bool | None:
+    value = row.get(key)
     if value is None or not value.strip():
         return None
-    normalized = value.strip().lower()
-    if normalized in {"true", "1", "t"}:
+    value = value.strip().lower()
+    if value in {"true", "1", "t"}:
         return True
-    if normalized in {"false", "0", "f"}:
+    if value in {"false", "0", "f"}:
         return False
-    raise ValueError(f"Field {name!r} must be true or false, not {value!r}.")
+    raise ValueError(f"Field {key!r} must be true or false, not {value!r}.")
 
 
 def _sha256_file(path: Path) -> str:
