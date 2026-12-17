@@ -88,8 +88,7 @@ def verify_de440s_file(cache_dir: Path, evaluator: Any) -> Path:
     actual = evaluator.sha256_file(kernel_path)
     if not isinstance(expected, str) or actual != expected:
         raise KernelComparisonError(
-            "DE440s SHA-256 does not match the existing manifest; "
-            "the comparison will not proceed."
+            "DE440s SHA-256 does not match the existing manifest; the comparison will not proceed."
         )
     return kernel_path
 
@@ -116,10 +115,7 @@ class De440sBarycenterAdapter:
         self._wgs84 = wgs84
         self._earth = self._ephemeris["earth"]
 
-        required_targets = {
-            target_id_for_case(body, evaluator)
-            for body in evaluator.BODY_IDS
-        }
+        required_targets = {target_id_for_case(body, evaluator) for body in evaluator.BODY_IDS}
         missing = []
         for target_id in sorted(required_targets):
             try:
@@ -147,9 +143,7 @@ class De440sBarycenterAdapter:
         target = self._ephemeris[target_id]
         apparent = (self._earth + observer).at(moment).observe(target).apparent()
         altitude, azimuth, _ = apparent.altaz(pressure_mbar=0.0)
-        local_apparent_sidereal = (
-            moment.gast + case.longitude_degrees / 15.0
-        ) % 24.0
+        local_apparent_sidereal = (moment.gast + case.longitude_degrees / 15.0) % 24.0
 
         return self._evaluator.SolarPosition(
             altitude_degrees=float(altitude.degrees),
@@ -167,9 +161,7 @@ def run_comparison(
     iterations: int,
 ) -> dict[str, Any]:
     """Run both configurations over exactly the same frozen boundary matrix."""
-    cases, tolerance, sidereal_tolerance, horizon_threshold = evaluator.load_cases(
-        cases_path
-    )
+    cases, tolerance, sidereal_tolerance, horizon_threshold = evaluator.load_cases(cases_path)
     if len(cases) != EXPECTED_CASE_COUNT:
         raise KernelComparisonError(
             f"Expected the established {EXPECTED_CASE_COUNT}-case boundary matrix; "
@@ -204,14 +196,14 @@ def run_comparison(
                 "Full-center four-kernel Skyfield versus DE440s-only Skyfield "
                 "using system barycenters for Mars, Jupiter, and Saturn."
             ),
-            "astropy_planetary_center_validation": "Not applicable; this comparison runs Skyfield only.",
+            "astropy_planetary_center_validation": (
+                "Not applicable; this comparison runs Skyfield only."
+            ),
             "generated_at_utc": datetime.now(UTC).isoformat(),
             "case_file": str(cases_path),
             "case_file_sha256": hashlib.sha256(cases_path.read_bytes()).hexdigest(),
             "reference_file": str(references_path),
-            "reference_file_sha256": hashlib.sha256(
-                references_path.read_bytes()
-            ).hexdigest(),
+            "reference_file_sha256": hashlib.sha256(references_path.read_bytes()).hexdigest(),
             "full_configuration": {
                 "kernel_files": [
                     evaluator.SKYFIELD_EPHEMERIS,
@@ -252,10 +244,7 @@ def run_comparison(
     for case in report["cases"]:
         full = case["engines"].get(full_adapter.name, {})
         lean = case["engines"].get(lean_adapter.name, {})
-        if (
-            full.get("horizon_classification")
-            != lean.get("horizon_classification")
-        ):
+        if full.get("horizon_classification") != lean.get("horizon_classification"):
             classification_mismatches.append(
                 {
                     "case_id": case["id"],
@@ -265,12 +254,8 @@ def run_comparison(
             )
 
     report["comparison_result"] = {
-        "all_cases_passed_full": report["engines"][full_adapter.name][
-            "passed_reference"
-        ],
-        "all_cases_passed_lean": report["engines"][lean_adapter.name][
-            "passed_reference"
-        ],
+        "all_cases_passed_full": report["engines"][full_adapter.name]["passed_reference"],
+        "all_cases_passed_lean": report["engines"][lean_adapter.name]["passed_reference"],
         "horizon_classification_mismatches": classification_mismatches,
         "horizon_classifications_match": not classification_mismatches,
     }
@@ -319,7 +304,7 @@ def main() -> int:
     for name, summary in report["engines"].items():
         print(
             f"{name}: passed={summary['passed_reference']}, "
-            f"max_position_error={summary['maximum_position_error_arcseconds']:.6f}\" "
+            f'max_position_error={summary["maximum_position_error_arcseconds"]:.6f}" '
             f"max_sidereal_error={summary['maximum_sidereal_error_seconds']:.6f}s "
             f"mean={summary['mean_calculation_microseconds']:.3f}us"
         )

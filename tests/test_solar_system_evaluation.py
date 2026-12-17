@@ -314,9 +314,7 @@ def _fake_kernel_loader(target_ids: set[int]):
         if Path(path).name == SKYFIELD_EPHEMERIS:
             base_targets = target_ids - {499, 599, 699}
             return _FakeKernel(base_targets)
-        spec = next(
-            item for item in SKYFIELD_KERNEL_SPECS if item["filename"] == Path(path).name
-        )
+        spec = next(item for item in SKYFIELD_KERNEL_SPECS if item["filename"] == Path(path).name)
         target_id = int(spec["target_id"])
         return _FakeKernel({target_id} if target_id in target_ids else set())
 

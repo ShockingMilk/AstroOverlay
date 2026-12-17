@@ -1,11 +1,9 @@
 # Astronomy Engine Evaluation
 
-This is a temporary development harness for comparing Skyfield, Astropy,
-and PyEphem before selecting AstroOverlay's astronomy provider.
-
-It is deliberately separate from the production package. Evaluation-only
-packages and generated ephemeris/reference files are not production runtime
-dependencies and must not be committed to Git.
+This is a development harness for comparing astronomy engines against
+independent JPL Horizons references. It remains deliberately separate from
+the production package and preserves the full planetary-center evaluation
+configuration used to make the production decision.
 
 ## Requirements
 
@@ -14,15 +12,14 @@ dependencies and must not be committed to Git.
 - Internet access for installing packages.
 - Internet access only for explicit ephemeris or JPL Horizons preparation.
 
-## Install the evaluation dependencies
-
-From the AstroOverlay repository root:
+Install the evaluation dependencies:
 
 ```bash
 python -m pip install -r tools/astronomy-evaluation/requirements-evaluation.txt
 ```
 
-These packages are not added to AstroOverlay's runtime dependencies.
+Skyfield is also a production runtime dependency. Astropy, PyEphem, and the
+additional evaluation tooling remain development-only dependencies.
 
 ## Original fixed-star evaluation
 
@@ -34,15 +31,15 @@ python tools/astronomy-evaluation/run_evaluation.py \
     --prepare-skyfield-data
 ```
 
-The DE440s file is stored outside the repository:
+The fixed-star evaluation cache is outside the repository:
 
 ```text
-~/.cache/astrooverlay/astronomy-evaluation/de440s.bsp
+~/.cache/astrooverlay/astronomy-evaluation/
 ```
 
-The expanded solar-system evaluation below has a separate preparation command
-because it requires additional JPL planetary-center kernels. Do not assume the
-fixed-star preparation command prepares those additional files.
+The expanded solar-system evaluation has a separate preparation command
+because it requires additional JPL planetary-center kernels. Do not assume
+the fixed-star preparation command prepares those additional files.
 
 ## Expanded solar-system evaluation
 
@@ -53,17 +50,17 @@ It covers:
 
 - Sun and Moon.
 - Mercury, Venus, Mars, Jupiter, and Saturn.
-- Multiple observer locations, including a high-latitude case.
+- Multiple observer locations, including high-latitude cases.
 - Topocentric apparent azimuth and elevation.
 - Local apparent sidereal time.
 - Geometric horizon classification.
 - Independent JPL Horizons reference comparisons.
 - Calculation timing and Python-traced memory allocation.
 
-### Prepare Skyfield kernels
+### Prepare Skyfield evaluation kernels
 
-The expanded evaluation preserves the JPL Horizons target IDs for the
-planetary centers:
+The expanded evaluation deliberately preserves the JPL Horizons planetary
+center target IDs:
 
 - Sun: `10`
 - Moon: `301`
@@ -74,9 +71,9 @@ planetary centers:
 - Saturn: `699`
 
 DE440s contains the Sun, Moon, Mercury, Venus, and the Mars/Jupiter/Saturn
-system barycenters. It does not contain the planetary centers `499`, `599`,
-and `699`. The barycenters (`4`, `5`, and `6`) are not substitutes for those
-centers.
+system barycenters. It does not contain planetary centers `499`, `599`, and
+`699`. The evaluation therefore supplements DE440s with planetary-center
+excerpts so that it can compare like target semantics with Horizons.
 
 While online, run:
 
@@ -84,7 +81,7 @@ While online, run:
 python tools/astronomy-evaluation/solar_system.py prepare-skyfield-data
 ```
 
-This prepares or validates the following files in the external cache directory:
+This prepares or validates the following files in the evaluation cache:
 
 ```text
 ~/.cache/astrooverlay/astronomy-evaluation/
@@ -97,13 +94,13 @@ This prepares or validates the following files in the external cache directory:
 
 The three planetary-center files are date-limited excerpts from the official
 JPL satellite ephemeris kernels `mar099.bsp`, `jup365.bsp`, and `sat441l.bsp`.
-The excerpt window is derived from the configured case timestamps, with a
-one-day margin on either side.
+The excerpt window is derived from configured case timestamps, with a one-day
+margin on either side.
 
 If the four kernel files already exist, the command validates their target
-coverage and records a local manifest. This supports adopting files that were
-prepared manually using the documented JPL `jplephem excerpt` workflow. If a
-valid manifest already exists and covers the configured cases, preparation is
+coverage and records a local manifest. This supports adopting files prepared
+manually using the documented JPL `jplephem excerpt` workflow. If a valid
+manifest already exists and covers the configured cases, preparation is
 idempotent and does not download the files again.
 
 To explicitly refresh the complete kernel set:
@@ -177,9 +174,10 @@ python tools/astronomy-evaluation/solar_system.py run \
 The `run` command reads only the frozen local Horizons reference file and
 local ephemeris data. It does not call JPL Horizons or download missing data.
 
-- Skyfield loads the local DE440s file and the three local planetary-center
+- Skyfield loads the local DE440s file and three local planetary-center
   excerpts. The kernel manifest and SHA-256 values are checked before use.
-- Astropy has automatic IERS downloads disabled and uses the local DE440s file.
+- Astropy has automatic IERS downloads disabled and uses the local DE440s file
+  with explicit SPK segment chains.
 - PyEphem uses its installed calculation routines.
 
 A missing kernel, missing target, or checksum mismatch is reported rather than
@@ -207,28 +205,62 @@ altitude comparison; it does not establish practical visibility or
 observability.
 
 The three-minute positional and ten-second sidereal tolerances are initial
-screening thresholds. They must be reviewed against actual results and the
-intended production accuracy requirements. The Python memory measurements
-are not process RSS measurements and do not include native allocations that
-`tracemalloc` cannot observe.
+screening thresholds. They are not a final product accuracy specification.
+The Python memory measurements are not process RSS measurements and do not
+include native allocations that `tracemalloc` cannot observe.
 
-### Important engine differences and open validation
+## Evaluation results and production decision
 
-- **Skyfield** uses DE440s plus the three supplemental planetary-center
-  excerpts. Its target IDs are validated against the Horizons IDs before the
-  run begins.
-- **Astropy** is explicitly configured to use the local DE440s file; its
-  built-in solar-system ephemeris is not silently substituted. Its resolution
-  of Mars, Jupiter, and Saturn currently needs a separate planetary-center
-  semantics review. Until that is resolved, those Astropy comparisons should
-  be treated as provisional rather than assumed equivalent to Horizons IDs
-  `499`, `599`, and `699`.
-- **PyEphem** uses its own built-in planetary routines. Its results are
-  compared against the same independent Horizons references, but its
-  underlying ephemeris is not the DE440s kernel.
+The full solar-system evaluation covered 21 cases. All three engines passed
+all desktop and Raspberry Pi cases. All three also passed the 56-case boundary
+suite, including horizon, near-zenith, azimuth-wrap, and high-latitude cases.
 
-Differences are recorded rather than hidden. No library is selected solely
-because it is fastest.
+The Raspberry Pi 5 full benchmark used three rounds of 1,000 calculations per
+case. Average calculation times were approximately:
+
+| Engine | Mean calculation time |
+| --- | ---: |
+| PyEphem 4.2.1 | 36.62 µs |
+| Skyfield 1.55 | 3,461.42 µs |
+| Astropy 8.0.3 | 14,576.20 µs |
+
+PyEphem was fastest, but engine selection also considered maintenance,
+features, coordinate support, and the intended project scope. The accepted
+production decision is **Skyfield 1.55 with DE440s only**, recorded in
+[ADR-0001](../../docs/architecture/decisions/0001-skyfield-and-de440s.md).
+
+The Mac 56-case comparison found the DE440s-only configuration passed all
+cases with the same horizon classifications as the full planetary-center
+configuration. Maximum positional difference between configurations was
+approximately 0.0482 arcseconds; DE440s-only was approximately 1.41 times
+faster overall. The tested center-versus-barycenter differences for Mars,
+Jupiter, and Saturn were at most 0.036 arcseconds across the original three
+observer/time cases. These are measured results, not a universal error bound.
+
+### Keep evaluation and production caches separate
+
+The evaluation harness continues to use its full planetary-center kernel set
+so the Horizons comparison remains reproducible:
+
+```text
+~/.cache/astrooverlay/astronomy-evaluation/
+```
+
+The production provider uses only DE440s and its own manifest:
+
+```text
+~/.cache/astrooverlay/ephemeris/
+```
+
+Do not copy the evaluation manifest into the production cache or treat the
+evaluation's supplementary kernels as production dependencies. Production
+data preparation and provider usage are documented in
+[`docs/astronomy/skyfield-provider.md`](../../docs/astronomy/skyfield-provider.md).
+
+The exact DE440s-only production provider has not yet been validated on the
+Raspberry Pi 5. The Pi benchmark above used the full supplementary-kernel
+configuration; it must not be reported as a completed Pi test of the lean
+production configuration.
 
 ## Fixed-star reference limitations
 
@@ -244,8 +276,6 @@ reference description to the solar-system results.
 
 ## Raspberry Pi evaluation
 
-After the desktop comparison, run the same evaluation on the Raspberry Pi 5.
-
 Record:
 
 - Raspberry Pi model and operating-system version.
@@ -260,15 +290,9 @@ Do not compare Mac and Raspberry Pi timing as if they were equivalent
 hardware benchmarks. The useful comparison is the relative behavior of the
 libraries on each machine.
 
-## Decision policy
+## Evaluation policy
 
-No library is selected solely because it is fastest. The selected engine must:
-
-1. Pass the shared reference cases.
-2. Operate without network access after preparation.
-3. Install on the supported Python versions and target hardware.
-4. Have acceptable licensing and maintenance characteristics.
-5. Support the coordinate and ephemeris features AstroOverlay needs.
-
-The final decision will be documented before the chosen library is added to
-AstroOverlay's production dependencies.
+The evaluation harness is retained as reproducible engineering evidence.
+Its full-center kernel setup is intentionally distinct from the production
+DE440s-only configuration. Do not delete or silently simplify the harness as
+part of production implementation work.

@@ -14,13 +14,16 @@
 - [x] Add camera optics calculations.
 - [x] Add calibration state and persistence foundation.
 - [x] Add tests and CI.
-- [ ] Validate the expanded implementation locally.
-- [ ] Review initial architecture.
+- [x] Validate the initial foundation locally.
+- [x] Review initial architecture.
 
 ## Phase 1 — Astronomy foundation
 
-- [ ] Evaluate astronomy calculation libraries.
-- [ ] Implement celestial position calculations.
+- [x] Evaluate astronomy calculation libraries.
+- [x] Select and record the initial production astronomy engine (ADR-0001).
+- [ ] Implement and verify the production celestial-position provider.
+- [ ] Verify DE440s preparation and offline startup on supported desktop systems.
+- [ ] Validate the DE440s-only production configuration on Raspberry Pi 5.
 - [ ] Select initial star catalog.
 - [ ] Define catalog provenance and licensing.
 - [ ] Add catalog lookup and filtering.
@@ -49,8 +52,8 @@
 
 ## Phase 4 — Solar system objects
 
-- [ ] Add planet positions.
-- [ ] Add Moon position and phase.
+- [ ] Integrate production planet positions into overlay layers.
+- [ ] Add Moon phase and illumination information.
 - [ ] Add object labels.
 - [ ] Validate marker alignment.
 

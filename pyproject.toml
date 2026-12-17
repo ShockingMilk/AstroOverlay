@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26,<3.0",
     "jsonschema>=4.22,<5.0",
+    "skyfield>=1.55,<2.0",
 ]
 
 [project.optional-dependencies]
@@ -19,6 +20,9 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.6",
 ]
+
+[project.scripts]
+astrooverlay-prepare-ephemeris = "astro_overlay.ephemeris_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

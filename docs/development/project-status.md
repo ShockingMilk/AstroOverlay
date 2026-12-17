@@ -1,9 +1,9 @@
 # AstroOverlay — Project Status
 
-**Last updated:** 2026-12-11  
+**Last updated:** 2026-12-17  
 **Repository:** `ShockingMilk/AstroOverlay`  
-**Project stage:** Foundation complete; astronomy-engine evaluation in progress  
-**Current milestone:** Expanded astronomy-engine evaluation
+**Project stage:** Astronomy foundation; production provider implementation in progress  
+**Current milestone:** Skyfield / DE440s production provider
 
 ---
 
@@ -11,13 +11,11 @@
 
 AstroOverlay is an independent, camera-first augmented-reality astronomy
 application. It calculates astronomical information and renders overlays
-onto live telescope camera frames.
+onto live telescope camera frames. The initial integration target is AstroLab
+running on a Raspberry Pi 5 with a Sony IMX477 camera.
 
-The initial integration target is AstroLab running on a Raspberry Pi 5
-with a Sony IMX477 camera.
-
-AstroOverlay remains independent of AstroLab and must not take ownership
-of camera lifecycle, frame acquisition, or display responsibilities.
+AstroOverlay remains independent of AstroLab and must not take ownership of
+camera lifecycle, frame acquisition, or display responsibilities.
 
 ## 2. Current architecture boundaries
 
@@ -39,261 +37,141 @@ of camera lifecycle, frame acquisition, or display responsibilities.
 - Overlay generation and compositing.
 
 AstroOverlay must not modify the original camera frame. Its compositor
-returns a new frame.
+returns a new frame. The integration must not claim accurate sky alignment
+without validated calibration or plate solving.
 
-The integration must not claim accurate sky alignment without validated
-calibration or plate solving.
-
-## 3. Completed work
-
-### Foundation — complete
+## 3. Completed foundation
 
 - Initial Python package structure.
-- Camera-frame abstraction.
-- Camera-provider-independent interfaces.
+- Camera-frame abstraction and provider-independent interfaces.
 - AstroLab frame adapter foundation.
 - Coordinate and celestial-object models.
 - Overlay compositing pipeline.
 - Configuration models and validation.
-- Observer and observing-location models.
+- Observer and observing-context models.
 - Optics and field-of-view calculations.
 - Calibration models and persistence foundation.
-- Documentation and automated tests.
-- CI foundation.
+- Documentation, automated tests, and CI foundation.
 
 The user reported 73 tests passing after the initial foundation batches.
 
-### Astronomy-engine evaluation harness — complete
+## 4. Astronomy-engine evaluation — complete
 
-Development-only evaluation tools are located in:
+Development-only evaluation tools remain in `tools/astronomy-evaluation/`.
+They compare Skyfield 1.55, Astropy 8.0.3, and PyEphem 4.2.1 against frozen
+JPL Horizons observer-table references. Evaluation dependencies remain
+separate from production runtime dependencies except that the selected
+Skyfield engine is now being added as a production dependency.
 
-`tools/astronomy-evaluation/`
+### Full solar-system evaluation
 
-The harness compares:
+The evaluation covered Sun, Moon, Mercury, Venus, Mars, Jupiter, and Saturn
+for three observer/time cases, plus a separate 56-case boundary suite.
+All three engines passed the 21 solar-system reference cases on desktop and
+Raspberry Pi. All three also passed all 56 boundary cases.
 
-- Skyfield
-- Astropy
-- PyEphem
+Raspberry Pi 5 full benchmark (three rounds, 1,000 iterations per case):
 
-These libraries are evaluation dependencies only. None has been selected
-as an AstroOverlay production dependency.
+| Engine | Mean calculation time | Maximum position error | Maximum sidereal error |
+| --- | ---: | ---: | ---: |
+| PyEphem 4.2.1 | 36.62 µs | 49.083″ | 0.1232 s |
+| Skyfield 1.55 | 3,461.42 µs | 47.568″ | 0.1923 s |
+| Astropy 8.0.3 | 14,576.20 µs | 77.059″ | 0.0690 s |
 
-The harness includes:
+The benchmark measured astronomy calculations, not the complete camera-to-
+overlay pipeline, plate solving, or rendering. Python-traced allocation
+measurements are not total process RSS.
 
-- Shared observation inputs.
-- Engine adapters.
-- Fixed-star reference cases.
-- Independent reference calculations.
-- Accuracy comparisons.
-- Offline checks.
-- Performance measurements.
-- Memory-allocation measurements.
-- JSON evaluation reports.
+### Boundary and kernel comparison
 
-The harness was pushed to the public GitHub repository.
+All engines passed 56/56 boundary cases. Skyfield's maximum position error
+was 49.614 arcseconds and maximum sidereal error was 0.2049 seconds. All
+horizon classifications matched the frozen Horizons references.
 
-### Fixed-star evaluation — complete
+The Mac 56-case comparison of the full planetary-center kernel set and
+DE440s-only configuration found both passed all cases with matching horizon
+classifications. The maximum positional difference was approximately
+0.0482 arcseconds and the DE440s-only configuration was approximately
+1.41 times faster overall.
 
-The user installed and evaluated:
+The center-versus-barycenter diagnostic measured maximum differences of
+0.000 arcseconds for Mars, 0.033 arcseconds for Jupiter, and 0.036 arcseconds
+for Saturn across the three original observer/time cases. These results
+support the visual-overlay tradeoff but do not establish a universal bound.
 
-- Skyfield 1.55
-- Astropy 8.0.3
-- PyEphem 4.2.1
+## 5. Accepted architecture decision
 
-Environment:
+ADR-0001 selects Skyfield 1.55 and the JPL DE440s ephemeris as the initial
+production configuration.
 
-- macOS 27.2.1
-- Apple arm64
-- Python 3.12.16
+Production target IDs:
 
-The Skyfield DE440s ephemeris was explicitly prepared and stored outside
-the repository:
+| Body | DE440s ID | Semantics |
+| --- | ---: | --- |
+| Sun | 10 | Sun center |
+| Moon | 301 | Moon center |
+| Mercury | 199 | Mercury center |
+| Venus | 299 | Venus center |
+| Mars | 4 | Mars-system barycenter |
+| Jupiter | 5 | Jupiter-system barycenter |
+| Saturn | 6 | Saturn-system barycenter |
+| Earth observer | 399 | Earth center |
 
-`~/.cache/astrooverlay/astronomy-evaluation/de440s.bsp`
+The production cache contains only `de440s.bsp` and its integrity manifest.
+The supplementary planetary-center kernels remain available to the
+unchanged evaluation harness and are not production runtime requirements.
 
-All three engines passed all four fixed-star reference cases after the
-independent reference calculation was corrected to include IAU 1976
-precession from J2000 to mean-of-date.
+## 6. Current production implementation batch
 
-Maximum reference errors:
+The current implementation batch introduces:
 
-| Engine | Maximum error |
-| --- | ---: |
-| Skyfield | 18.4000 arcsec |
-| Astropy | 18.4029 arcsec |
-| PyEphem | 18.9351 arcsec |
+- Provider-independent solar-system body and position models.
+- A Skyfield provider using topocentric apparent coordinates.
+- DE440s explicit preparation and SHA-256 manifest validation.
+- Offline-only provider initialization; no runtime download fallback.
+- A console command to prepare or verify the local ephemeris.
+- ADR-0001 and production provider documentation.
+- Tests for data validation, body target semantics, and provider behavior.
 
-Maximum pairwise engine separation across the cases was approximately
-1.715 arcsec.
+This batch is not complete until applied to the local checkout and tested.
+The Raspberry Pi validation of the exact DE440s-only production configuration
+is deferred until the hardware is available. The Pi's full-kernel benchmark
+does not count as verification of the lean production configuration.
 
-All three engines also passed the offline evaluation after the required
-data had been prepared.
+## 7. Remaining work
 
-### Corrected performance benchmark — complete
+### Astronomy foundation
 
-The timing methodology was corrected so `tracemalloc` does not run during
-the timed calculations.
+- [ ] Apply and test the production provider batch.
+- [ ] Verify desktop offline operation with networking disabled.
+- [ ] Validate the DE440s-only provider on Raspberry Pi 5.
+- [ ] Select a star catalog and document its provenance/licensing.
+- [ ] Implement catalog lookup and filtering.
+- [ ] Add object visibility calculations.
+- [ ] Define and test coordinate transformation boundaries.
 
-The 1,000-iteration macOS benchmark reported:
+### Calibration and overlays
 
-| Engine | Mean calculation time | P95 |
-| --- | ---: | ---: |
-| PyEphem | 2.2508 µs | 2.5830 µs |
-| Skyfield | 640.7846 µs | 1,180.8329 µs |
-| Astropy | 1,399.3742 µs | 1,464.9160 µs |
+- [ ] Evaluate plate-solving options.
+- [ ] Detect stars and solve camera orientation.
+- [ ] Validate image scale, field of view, crop, and rotation.
+- [ ] Render calibrated star positions.
+- [ ] Add constellations and labels.
+- [ ] Integrate with AstroLab and validate actual observing performance.
 
-Memory values are Python-traced allocations only. They are not total
-process memory or RSS measurements.
+### Later application work
 
-These results are desktop measurements and must not be treated as
-Raspberry Pi performance results.
+- [ ] Solar-system overlay layers and Moon phase.
+- [ ] Target acquisition and field-of-view detection.
+- [ ] Deep-sky catalogs and observing records.
+- [ ] Optional educational and Universe Explorer integration.
 
-## 4. Current evaluation conclusions
-
-- All three engines are viable candidates for further evaluation.
-- Fixed-star accuracy and cross-engine agreement are excellent for the
-  tested cases.
-- PyEphem was fastest in the fixed-star benchmark.
-- Skyfield had intermediate calculation time.
-- Astropy had the highest calculation time of the three.
-- All three operated offline under the tested conditions after preparation.
-- No production astronomy engine has been selected.
-
-Fixed-star results do not establish planetary accuracy, lunar accuracy,
-or complete suitability for production.
-
-## 5. Current milestone — expanded astronomy evaluation
-
-The next evaluation must expand beyond fixed stars.
-
-Required coverage:
-
-1. Sun.
-2. Moon.
-3. Mercury.
-4. Venus.
-5. Mars.
-6. Jupiter.
-7. Saturn.
-8. Observer-relative altitude and azimuth.
-9. Local sidereal time with clearly defined semantics.
-10. Horizon and coordinate boundary cases.
-11. Offline evaluation with prepared local data.
-12. Comparable performance and memory measurements.
-
-### Independent references
-
-Solar-system reference values must come from an independent source,
-not from one of the candidate engines.
-
-The planned reference source is JPL Horizons.
-
-Reference preparation must be explicit. Store the resulting reference
-dataset locally with provenance, including:
-
-- Source and query settings.
-- Observation timestamps.
-- Observer coordinates and elevation.
-- Coordinate frame and reference system.
-- Time-scale conventions.
-- Atmospheric/refraction settings.
-- Units and reference tolerances.
-
-Do not silently download reference data during evaluation.
-
-Do not manufacture reference coordinates or use a candidate engine as
-the independent authority.
-
-### Comparison conventions
-
-The expanded evaluation must establish consistent conventions for:
-
-- UTC input timestamps.
-- Topocentric observer location.
-- Apparent versus geometric coordinates.
-- Atmospheric refraction disabled for airless comparisons.
-- Local apparent versus local mean sidereal time.
-- Azimuth convention and normalization.
-- Altitude convention.
-- Coordinate frames and epochs.
-
-If a candidate engine cannot reproduce the selected convention, document
-the limitation rather than silently comparing unlike quantities.
-
-### Horizon classification
-
-Horizon visibility is a geometric altitude comparison against a
-configurable threshold.
-
-It is not equivalent to practical observability.
-
-Actual observing conditions can also depend on daylight, atmospheric
-conditions, obstructions, equipment, and other factors.
-
-### Boundary cases
-
-Include tests for:
-
-- Objects above the horizon.
-- Objects below the horizon.
-- Objects close to the horizon.
-- Objects close to the zenith.
-- Azimuth wraparound near 0°/360°.
-- High latitudes and varied observer locations.
-- Time and date boundaries where relevant.
-
-## 6. Remaining work
-
-### Evaluation work
-
-- [ ] Implement solar-system reference preparation.
-- [ ] Record JPL Horizons query provenance.
-- [ ] Add solar-system reference cases.
-- [ ] Extend the common adapter interface as needed.
-- [ ] Add Sun, Moon, and planet calculations.
-- [ ] Add local sidereal-time comparisons.
-- [ ] Add horizon and boundary tests.
-- [ ] Add independent-reference accuracy checks.
-- [ ] Preserve offline operation.
-- [ ] Update evaluation reports and documentation.
-- [ ] Run all evaluation engines on macOS.
-- [ ] Review failures and discrepancies.
-
-### Raspberry Pi validation
-
-- [ ] Run the expanded evaluation on Raspberry Pi 5.
-- [ ] Record OS, Python version, architecture, and library versions.
-- [ ] Record timing and memory measurements.
-- [ ] Verify offline operation.
-- [ ] Compare relative engine behavior on the Pi.
-
-### Architecture and production decisions
-
-- [ ] Review astronomy-library maintenance and compatibility.
-- [ ] Review library licenses.
-- [ ] Review ephemeris and catalog data licensing.
-- [ ] Decide production astronomy engine.
-- [ ] Document the decision as an ADR.
-- [ ] Add production dependencies only after approval.
-- [ ] Integrate the selected engine behind provider-independent interfaces.
-
-### Subsequent application work
-
-- [ ] Catalog implementation and licensing review.
-- [ ] Coordinate-frame and transformation design.
-- [ ] Calibration workflow.
-- [ ] Plate-solving evaluation and integration.
-- [ ] Camera-to-sky projection.
-- [ ] Object tracking and target acquisition.
-- [ ] AstroLab integration.
-- [ ] Live Raspberry Pi performance and usability testing.
-
-## 7. Important constraints
+## 8. Important constraints
 
 - Python minimum version: 3.11.
 - NumPy requirement: `>=1.26,<3.0`.
-- Keep astronomy evaluation dependencies out of production dependencies.
-- Preserve camera-provider independence.
+- Skyfield is the selected production astronomy engine.
+- Keep Astropy and PyEphem as evaluation-only dependencies for now.
 - Keep the application local-first and offline-capable.
 - Do not require an internet connection for normal observing.
 - Do not commit large ephemeris or catalog datasets.
@@ -302,38 +180,15 @@ Include tests for:
 - Keep the original camera frame unmodified.
 - Preserve modular, responsibility-based architecture.
 
-## 8. Repository and workflow rules
+## 9. Repository and workflow rules
 
-The GitHub repository is the durable project source of truth.
+The GitHub repository is the durable project source of truth. Before
+changing code, inspect the current branch, working tree, recent commits,
+project documentation, shared `ShockingMilk/project-foundation` standards,
+implementation, and tests.
 
-Before changing code:
-
-1. Inspect the current branch and working tree.
-2. Inspect recent commits.
-3. Read this status document.
-4. Read the continuation guide.
-5. Read relevant architecture and decision documents.
-6. Review `ShockingMilk/project-foundation`.
-7. Inspect the actual implementation and tests.
-8. Confirm the proposed work against the current code.
-
-Do not assume that a previous conversation's proposed code was added.
-
-Do not overwrite uncommitted work.
-
-Do not commit or push without explicit user approval.
-
-The user prefers complete file contents in chat for local implementation
-and testing.
-
-## 9. Latest known project position
-
-The fixed-star evaluation harness has been pushed to GitHub.
-
-The user has completed connected and offline fixed-star evaluation on
-macOS. All three engines passed the tested cases.
-
-The next task is the expanded solar-system and observer-relative
-evaluation. No production engine decision has been made.
+Do not assume the local checkout matches GitHub. Do not overwrite uncommitted
+work. Do not commit or push without explicit user approval. The user prefers
+complete file contents, coherent batches, and exact test commands.
 
 **This document must be updated at the end of each meaningful milestone.**

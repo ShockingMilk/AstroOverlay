@@ -18,12 +18,12 @@ accepted architecture decision until the user approves it.
 
 ## Decision index
 
-No formal ADRs have been recorded in this directory yet.
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-skyfield-and-de440s.md) | Select Skyfield 1.55 with the DE440s-only production ephemeris; use system barycenters for Mars, Jupiter, and Saturn | Accepted |
 
-The following decisions and design constraints are already established
-in project documentation and conversation history. They should be
-converted into individual ADRs when appropriate, without changing
-their approved meaning.
+The following established constraints are also recorded here for future ADRs
+when they require a distinct architectural decision:
 
 | Topic | Current decision or constraint | Status |
 | --- | --- | --- |
@@ -32,8 +32,7 @@ their approved meaning.
 | Frame handling | Never modify the original camera frame; return a composited frame | Established |
 | Calibration | Do not claim accurate camera-to-sky alignment without validated calibration or plate solving | Established |
 | Offline operation | Local-first and offline observing are core requirements | Established |
-| Astronomy engine | Compare Skyfield, Astropy, and PyEphem before selecting a production engine | Evaluation in progress |
-| Ephemeris data | Prepare required data explicitly and keep large datasets outside Git | Established constraint |
+| Ephemeris data | Prepare required data explicitly and keep large datasets outside Git | Established |
 | Catalog licensing | Review catalog and data licensing separately from software licensing | Pending review |
 | Camera orientation | AstroLab's validated orientation is 180 degrees; verify whether incoming frames are already rotated before applying transformations | Integration verification required |
 
@@ -47,9 +46,7 @@ Use sequential numbering:
 0003-decision-title.md
 ```
 
-Use lowercase kebab-case titles.
-
-Do not reuse an ADR number.
+Use lowercase kebab-case titles. Do not reuse an ADR number.
 
 ## ADR template
 

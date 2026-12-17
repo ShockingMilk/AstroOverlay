@@ -168,13 +168,9 @@ def test_barycenter_adapter_calculate_uses_its_evaluator_reference() -> None:
         BODY_IDS={"mars": "499"},
         SolarPosition=FakePosition,
     )
-    adapter = comparison.De440sBarycenterAdapter.__new__(
-        comparison.De440sBarycenterAdapter
-    )
+    adapter = comparison.De440sBarycenterAdapter.__new__(comparison.De440sBarycenterAdapter)
     adapter._evaluator = evaluator
-    adapter._wgs84 = SimpleNamespace(
-        latlon=lambda **kwargs: FakeObserver()
-    )
+    adapter._wgs84 = SimpleNamespace(latlon=lambda **kwargs: FakeObserver())
     adapter._timescale = FakeTimescale()
     adapter._earth = FakeEarth()
     adapter._ephemeris = {4: "mars-barycenter"}

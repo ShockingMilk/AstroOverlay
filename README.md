@@ -11,26 +11,25 @@ celestial objects while looking through an actual telescope camera.
 
 ## Project status
 
-**Early development — astronomy-engine evaluation**
+**Early development — production astronomy foundation in progress**
 
-The initial application foundation and fixed-star astronomy-engine
-evaluation harness are complete.
+The initial application foundation and astronomy-engine evaluation are
+complete. Skyfield 1.55 with the JPL DE440s ephemeris has been selected as the
+initial production astronomy engine. The production provider and explicit
+local ephemeris workflow are being introduced in the current milestone.
 
-The evaluation currently compares Skyfield, Astropy, and PyEphem.
-All three engines passed the initial fixed-star reference cases and
-offline checks on macOS.
+The production configuration uses DE440s system barycenters for Mars, Jupiter,
+and Saturn. It does not download ephemeris data during normal application
+startup or observing. Raspberry Pi validation of the exact DE440s-only
+production configuration remains deferred until the hardware is available.
 
-The expanded evaluation of solar-system objects, observer-relative
-calculations, and boundary cases is the next milestone.
-
-No production astronomy engine has been selected.
-
-Accurate camera-to-sky alignment, plate solving, production catalogs,
+Accurate camera-to-sky alignment, plate solving, production star catalogs,
 and live telescope overlays remain future implementation work.
 
-See [Project Status](docs/development/project-status.md) for current
-progress and [Continuation Guide](docs/development/continuation-guide.md)
-for project handoff procedures.
+See [Project Status](docs/development/project-status.md) for current progress,
+the [Continuation Guide](docs/development/continuation-guide.md) for project
+handoff procedures, and the [Astronomy Provider Guide](docs/astronomy/skyfield-provider.md)
+for production ephemeris setup and use.
 
 ## Design principles
 
@@ -41,6 +40,7 @@ for project handoff procedures.
 - Stable astronomical object identifiers.
 - No modification of the original camera frame.
 - Explicit calibration before claiming accurate sky alignment.
+- Explicit ephemeris preparation; no silent runtime downloads.
 
 ## Initial target environment
 
@@ -77,6 +77,16 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
+Prepare the JPL DE440s data while online:
+
+```bash
+astrooverlay-prepare-ephemeris
+```
+
+Normal application use reads the prepared local kernel and works offline.
+See the [Astronomy Provider Guide](docs/astronomy/skyfield-provider.md) for
+cache location, verification, and API details.
+
 ## Run tests
 
 ```bash
@@ -104,7 +114,7 @@ AstroLab Integration Adapter
    v
 AstroOverlay Core
    |
-   +-- Astronomy calculations
+   +-- Astronomy provider (Skyfield / local DE440s)
    +-- Object catalogs
    +-- Coordinate transformations
    +-- Calibration and plate solving
@@ -138,6 +148,8 @@ presented as accurately aligned camera markers.
 - [Development guide](docs/development.md)
 - [AstroLab integration](docs/integration-astrolab.md)
 - [Project roadmap](docs/project-roadmap.md)
+- [Production astronomy provider](docs/astronomy/skyfield-provider.md)
+- [Architecture decisions](docs/architecture/decisions/README.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## License

@@ -75,9 +75,7 @@ BODY_IDS = {
 }
 SKYFIELD_REQUIRED_TARGET_IDS = tuple(int(value) for value in BODY_IDS.values())
 
-ASTROPY_EARTH_KERNEL_CHAIN = (
-    (SKYFIELD_EPHEMERIS, ((0, 3), (3, 399))),
-)
+ASTROPY_EARTH_KERNEL_CHAIN = ((SKYFIELD_EPHEMERIS, ((0, 3), (3, 399))),)
 
 # Each chain is a sequence of (kernel filename, SPK segment pairs).  Keeping
 # the planet-center segments separate avoids substituting system barycenters.
@@ -793,8 +791,10 @@ def prepare_skyfield_data(
     start_date = start.strftime("%Y/%m/%d")
     end_date = end.strftime("%Y/%m/%d")
 
-    if not overwrite and manifest_path.is_file() and not all(
-        path.is_file() for path in required_paths
+    if (
+        not overwrite
+        and manifest_path.is_file()
+        and not all(path.is_file() for path in required_paths)
     ):
         raise EvaluationError(
             "The prepared Skyfield kernel set is incomplete. "
@@ -827,9 +827,7 @@ def prepare_skyfield_data(
 
     import tempfile
 
-    with tempfile.TemporaryDirectory(
-        prefix="astrooverlay-kernels-", dir=cache_dir
-    ) as temporary:
+    with tempfile.TemporaryDirectory(prefix="astrooverlay-kernels-", dir=cache_dir) as temporary:
         staging = Path(temporary)
         staged_files: list[tuple[Path, Path]] = []
 
@@ -966,9 +964,10 @@ def load_astropy_kernel_paths(
         raise AdapterUnavailable("Astronomy kernel manifest has no valid date coverage.")
 
     try:
-        if datetime.fromisoformat(coverage_start).date() > datetime.fromisoformat(
-            coverage_end
-        ).date():
+        if (
+            datetime.fromisoformat(coverage_start).date()
+            > datetime.fromisoformat(coverage_end).date()
+        ):
             raise ValueError("start date is after end date")
     except ValueError as exc:
         raise AdapterUnavailable("Astronomy kernel manifest has invalid date coverage.") from exc
@@ -986,9 +985,7 @@ def load_astropy_kernel_paths(
         record = manifest_files.get(filename)
 
         if not isinstance(record, dict):
-            raise AdapterUnavailable(
-                f"Kernel manifest has no entry for {filename}."
-            )
+            raise AdapterUnavailable(f"Kernel manifest has no entry for {filename}.")
 
         if not path.is_file():
             raise AdapterUnavailable(f"Missing local Astropy kernel: {path}.")
@@ -1008,17 +1005,13 @@ def load_astropy_kernel_paths(
             ) from exc
 
         try:
-            available_segments = {
-                (segment.center, segment.target) for segment in kernel.segments
-            }
+            available_segments = {(segment.center, segment.target) for segment in kernel.segments}
         finally:
             kernel.close()
 
         missing_segments = sorted(set(required_segments) - available_segments)
         if missing_segments:
-            formatted = ", ".join(
-                f"{center}->{target}" for center, target in missing_segments
-            )
+            formatted = ", ".join(f"{center}->{target}" for center, target in missing_segments)
             raise AdapterUnavailable(
                 f"Kernel {filename} is missing required SPK segment(s): {formatted}."
             )
@@ -1049,8 +1042,8 @@ class AstropyAdapter:
         except ImportError as exc:
             raise AdapterUnavailable("Astropy is not installed.") from exc
 
-        self._kernel_paths, self._coverage_start, self._coverage_end = (
-            load_astropy_kernel_paths(cache_dir)
+        self._kernel_paths, self._coverage_start, self._coverage_end = load_astropy_kernel_paths(
+            cache_dir
         )
 
         iers.conf.auto_download = False
@@ -1130,8 +1123,8 @@ class AstropyAdapter:
             height=case.elevation_meters * units.m,
         )
         moment = self._time(case.observed_at_utc, scale="utc")
-        observer_geocentric_position, observer_geocentric_velocity = (
-            location.get_gcrs_posvel(moment)
+        observer_geocentric_position, observer_geocentric_velocity = location.get_gcrs_posvel(
+            moment
         )
 
         apparent_barycentric_position = self._apparent_body_position(

@@ -11,10 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 MODULE_PATH = (
-    Path(__file__).parents[1]
-    / "tools"
-    / "astronomy-evaluation"
-    / "prepare_boundary_cases.py"
+    Path(__file__).parents[1] / "tools" / "astronomy-evaluation" / "prepare_boundary_cases.py"
 )
 SPEC = importlib.util.spec_from_file_location("astrooverlay_boundary_cases", MODULE_PATH)
 assert SPEC is not None and SPEC.loader is not None
@@ -63,9 +60,7 @@ def test_altitude_crossing_uses_bisection() -> None:
 
 
 def test_kernel_coverage_samples_inside_manifest_bounds(tmp_path: Path) -> None:
-    manifest = {
-        "date_coverage": {"start": "2026-03-19", "end": "2026-12-22"}
-    }
+    manifest = {"date_coverage": {"start": "2026-03-19", "end": "2026-12-22"}}
     (tmp_path / "skyfield-kernels.json").write_text(
         __import__("json").dumps(manifest), encoding="utf-8"
     )

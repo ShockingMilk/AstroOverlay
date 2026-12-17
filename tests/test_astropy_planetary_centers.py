@@ -22,12 +22,15 @@ SPEC.loader.exec_module(solar_system)
 @pytest.mark.parametrize(
     ("body", "expected"),
     [
-        ("mars", ((solar_system.SKYFIELD_EPHEMERIS, ((0, 4),)),
-                  ("mars-2026.bsp", ((4, 499),)))),
-        ("jupiter", ((solar_system.SKYFIELD_EPHEMERIS, ((0, 5),)),
-                     ("jupiter-2026.bsp", ((5, 599),)))),
-        ("saturn", ((solar_system.SKYFIELD_EPHEMERIS, ((0, 6),)),
-                    ("saturn-2026.bsp", ((6, 699),)))),
+        ("mars", ((solar_system.SKYFIELD_EPHEMERIS, ((0, 4),)), ("mars-2026.bsp", ((4, 499),)))),
+        (
+            "jupiter",
+            ((solar_system.SKYFIELD_EPHEMERIS, ((0, 5),)), ("jupiter-2026.bsp", ((5, 599),))),
+        ),
+        (
+            "saturn",
+            ((solar_system.SKYFIELD_EPHEMERIS, ((0, 6),)), ("saturn-2026.bsp", ((6, 699),))),
+        ),
     ],
 )
 def test_outer_planet_chains_end_at_planet_centers(body, expected):
@@ -68,9 +71,7 @@ class Vector:
         ),
     ],
 )
-def test_barycentric_position_sums_explicit_center_segments(
-    body, expected_calls
-):
+def test_barycentric_position_sums_explicit_center_segments(body, expected_calls):
     adapter = solar_system.AstropyAdapter.__new__(solar_system.AstropyAdapter)
     adapter._kernel_paths = {
         filename: Path("/evaluation-cache") / filename
@@ -129,9 +130,7 @@ def make_kernel_cache(tmp_path, monkeypatch, segments_by_filename=None):
     if segments_by_filename is None:
         segments_by_filename = {
             filename: segments
-            for filename, segments in (
-                solar_system.ASTROPY_REQUIRED_KERNEL_SEGMENTS.items()
-            )
+            for filename, segments in (solar_system.ASTROPY_REQUIRED_KERNEL_SEGMENTS.items())
         }
 
     install_fake_jplephem(monkeypatch, segments_by_filename)
@@ -159,9 +158,7 @@ def make_kernel_cache(tmp_path, monkeypatch, segments_by_filename=None):
     return files
 
 
-def test_load_astropy_kernel_paths_validates_manifest_and_segments(
-    tmp_path, monkeypatch
-):
+def test_load_astropy_kernel_paths_validates_manifest_and_segments(tmp_path, monkeypatch):
     make_kernel_cache(tmp_path, monkeypatch)
 
     paths, start, end = solar_system.load_astropy_kernel_paths(tmp_path)
@@ -172,9 +169,7 @@ def test_load_astropy_kernel_paths_validates_manifest_and_segments(
     assert all(path.is_file() for path in paths.values())
 
 
-def test_load_astropy_kernel_paths_rejects_checksum_mismatch(
-    tmp_path, monkeypatch
-):
+def test_load_astropy_kernel_paths_rejects_checksum_mismatch(tmp_path, monkeypatch):
     files = make_kernel_cache(tmp_path, monkeypatch)
     files["mars-2026.bsp"]["sha256"] = "0" * 64
     manifest_path = tmp_path / solar_system.SKYFIELD_MANIFEST
@@ -186,9 +181,7 @@ def test_load_astropy_kernel_paths_rejects_checksum_mismatch(
         solar_system.load_astropy_kernel_paths(tmp_path)
 
 
-def test_load_astropy_kernel_paths_rejects_missing_planet_center_segment(
-    tmp_path, monkeypatch
-):
+def test_load_astropy_kernel_paths_rejects_missing_planet_center_segment(tmp_path, monkeypatch):
     segments = {
         filename: list(required)
         for filename, required in solar_system.ASTROPY_REQUIRED_KERNEL_SEGMENTS.items()

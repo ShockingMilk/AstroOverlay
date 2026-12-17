@@ -107,6 +107,38 @@ observation = ObservationContext(
 
 Observation timestamps must be timezone-aware.
 
+## Production astronomy and ephemeris data
+
+Skyfield 1.55 with JPL DE440s is the selected production astronomy
+configuration. Install it as part of the normal project dependencies with
+the editable installation command above.
+
+Prepare the production ephemeris explicitly while online:
+
+```bash
+astrooverlay-prepare-ephemeris
+```
+
+If the DE440s file already exists in the evaluation cache, seed the production
+cache from that local file without downloading it again:
+
+```bash
+astrooverlay-prepare-ephemeris \\
+    --source-file "$HOME/.cache/astrooverlay/astronomy-evaluation/de440s.bsp"
+```
+
+Verify an existing cache without network access:
+
+```bash
+astrooverlay-prepare-ephemeris --verify-only
+```
+
+The production cache is separate from the evaluation cache. Do not commit
+ephemeris files or manifests to Git. Provider initialization validates local
+data and never downloads or silently substitutes another ephemeris. See
+[`docs/astronomy/skyfield-provider.md`](astronomy/skyfield-provider.md) for
+full details and API examples.
+
 ## Camera optics
 
 Supply measured or confirmed active sensor dimensions, image dimensions,
@@ -147,9 +179,8 @@ if not state.is_usable:
 ```
 
 The application is responsible for marking calibration stale when camera
-or optical configuration changes.
-
-Never commit actual calibration files or private observing data.
+or optical configuration changes. Never commit actual calibration files or
+private observing data.
 
 ## Development conventions
 
@@ -164,10 +195,7 @@ Never commit actual calibration files or private observing data.
 
 ## Branching
 
-Use `main` for stable work.
-
-Use `dev` for integration and ongoing development.
-
+Use `main` for stable work. Use `dev` for integration and ongoing development.
 Use feature branches for substantial additions:
 
 ```text
@@ -182,9 +210,8 @@ Merge tested work into `dev`, then promote validated milestones to `main`.
 
 ## Raspberry Pi testing
 
-Desktop tests are not a substitute for hardware testing.
-
-Before declaring a camera integration ready, measure:
+Desktop tests are not a substitute for hardware testing. Before declaring a
+camera integration ready, measure:
 
 - Frame dimensions.
 - Actual frame rate.
@@ -192,6 +219,10 @@ Before declaring a camera integration ready, measure:
 - CPU and memory usage.
 - Preview stability.
 - Behavior during camera interruptions.
+
+The DE440s-only production provider still requires a dedicated Raspberry Pi
+validation run; the earlier Pi benchmark used the full planetary-center
+kernel configuration from the evaluation harness.
 
 ## Security and privacy
 

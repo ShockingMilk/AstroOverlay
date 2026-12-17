@@ -107,7 +107,9 @@ def find_altitude_crossing(
 
     while left < end:
         right = min(left + step, end)
-        right_value = _sun_position(adapter, module, observer, right).altitude_degrees - target_altitude
+        right_value = (
+            _sun_position(adapter, module, observer, right).altitude_degrees - target_altitude
+        )
 
         if left_value == 0.0:
             return left
@@ -284,7 +286,9 @@ def build_boundary_payload(
         "bodies": BODIES,
         "observers": observers,
         "discovery": {
-            "method": "Skyfield candidate search; JPL Horizons references must be prepared separately.",
+            "method": (
+                "Skyfield candidate search; JPL Horizons references must be prepared separately."
+            ),
             "horizon_target_altitudes_degrees": [-0.05, 0.05],
             "zenith_candidate_altitude_degrees": zenith_altitude,
             "azimuth_wrap_candidate_degrees": wrap_azimuth,
@@ -320,10 +324,7 @@ def main() -> int:
     print(f"Boundary cases written to: {args.output}")
     print(f"Observers: {len(payload['observers'])}")
     print(f"Total target cases: {len(payload['observers']) * len(payload['bodies'])}")
-    print(
-        "Zenith candidate: "
-        f"{payload['discovery']['zenith_candidate_altitude_degrees']:.6f}°"
-    )
+    print(f"Zenith candidate: {payload['discovery']['zenith_candidate_altitude_degrees']:.6f}°")
     print(
         "Azimuth-wrap candidate: "
         f"{payload['discovery']['azimuth_wrap_candidate_degrees']:.6f}° "
