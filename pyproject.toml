@@ -23,6 +23,7 @@ dev = [
 
 [project.scripts]
 astrooverlay-prepare-ephemeris = "astro_overlay.ephemeris_cli:main"
+astrooverlay-catalog = "astro_overlay.catalog_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
