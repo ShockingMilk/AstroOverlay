@@ -1,0 +1,14 @@
+HTTP/1.1 303 303
+Date: Thu, 17 Dec 2026 22:45:56 GMT
+Server: Apache/2.4.62 (Red Hat Enterprise Linux) OpenSSL/3.5.5 mod_jk/1.2.50
+Set-Cookie: JSESSIONID=1B0BA1D4CCBF20349451D8CB3779A0A6; Path=/tap-server; Secure; HttpOnly
+Location: https://gea.esac.esa.int/tap-server/tap/async/9f8345fe-fa6b-11f1-851e-bc97e148b76b-O
+X-Content-Type-Options: nosniff
+X-XSS-Protection: 0
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Pragma: no-cache
+Expires: 0
+X-Frame-Options: SAMEORIGIN
+Transfer-Encoding: chunked
+Content-Type: text/plain;charset=UTF-8
+

@@ -1,0 +1,6 @@
+SELECT COUNT(*) AS source_count
+FROM gaiadr4.gaia_source
+WHERE 1 = CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 192.8595, 27.1283, 0.5))
+AND phot_g_mean_mag <= 16
+AND ra IS NOT NULL
+AND dec IS NOT NULL
