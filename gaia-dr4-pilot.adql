@@ -1,0 +1,19 @@
+SELECT TOP 1000
+    source_id,
+    ref_epoch,
+    ra,
+    dec,
+    pmra,
+    pmdec,
+    parallax,
+    phot_g_mean_mag,
+    phot_bp_mean_mag,
+    phot_rp_mean_mag,
+    ruwe,
+    astrometric_gof_al,
+    astrometric_params,
+    unreliable_astrometry
+FROM gaiadr4.gaia_source
+WHERE phot_g_mean_mag <= 12
+  AND ra IS NOT NULL
+  AND dec IS NOT NULL

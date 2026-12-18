@@ -6,45 +6,84 @@ from astro_overlay.gaia_dr4 import import_gaia_dr4_csv
 from astro_overlay.stellar_catalog import SQLiteStarCatalog
 
 CSV = (
-    "source_id,ref_epoch,ra,dec,pmra,pmdec,parallax,phot_g_mean_mag,phot_bp_mean_mag,"
-    "phot_rp_mean_mag,ruwe,astrometric_gof_al,astrometric_params,unreliable_astrometry\n"
-    "123,2017.5,10,20,12.5,-3,1.2,5.1,5.4,4.8,1.02,2.1,31,false\n"
-    "456,2017.25,11,-5,,,,12,,,,,,\n"
+    "source_id,ref_epoch,ra,dec,pmra,pmdec,parallax,radial_velocity,"
+    "rv_used_in_astrometry,phot_g_mean_mag,phot_bp_mean_mag,phot_rp_mean_mag,"
+    "ruwe,astrometric_gof_al,astrometric_params,unreliable_astrometry\n"
+    "123,2017.5,10,20,12.5,-3,1.2,24.5,22.1,5.1,5.4,4.8,1.02,2.1,31,false\n"
+    "456,2017.25,11,-5,,,,,,,,,,,,\n"
 )
 
 
-def test_import_preserves_gaia_dr4_schema_fields_and_per_row_epoch(tmp_path):
+def test_import_preserves_gaia_dr4_fields_and_per_row_epoch(tmp_path):
     source = tmp_path / "gaia.csv"
     source.write_text(CSV, encoding="utf-8")
     report = import_gaia_dr4_csv(source, tmp_path / "catalog.sqlite")
     catalog = SQLiteStarCatalog(report.database_path)
+
     assert report.imported_rows == 2
-    first, second = catalog.get(123), catalog.get(456)
+    first = catalog.get(123)
+    second = catalog.get(456)
     assert first.object_id == "gaia_dr4:123"
     assert first.proper_motion_ra_mas_per_year == 12.5
     assert first.astrometric_params == 31
     assert first.astrometric_gof_al == 2.1
+    assert first.radial_velocity_km_per_s == 24.5
+    assert first.astrometric_radial_velocity_km_per_s == 22.1
+    assert first.effective_radial_velocity_km_per_s == 22.1
     assert second.reference_epoch_jyear == 2017.25
+    assert second.radial_velocity_km_per_s is None
     assert len(catalog.metadata["source_sha256"]) == 64
+    assert catalog.metadata["schema_version"] == "3"
 
 
 def test_import_accepts_gzip_csv(tmp_path):
     source = tmp_path / "gaia.csv.gz"
     with gzip.open(source, "wt", encoding="utf-8") as stream:
         stream.write(CSV)
-    assert import_gaia_dr4_csv(source, tmp_path / "catalog.sqlite").imported_rows == 2
+
+    report = import_gaia_dr4_csv(source, tmp_path / "catalog.sqlite")
+    assert report.imported_rows == 2
+
+
+def test_import_remains_compatible_with_old_exports_without_radial_columns(tmp_path):
+    source = tmp_path / "older-gaia.csv"
+    source.write_text(
+        "source_id,ref_epoch,ra,dec,pmra,pmdec,parallax\n123,2017.5,10,20,12.5,-3,1.2\n",
+        encoding="utf-8",
+    )
+    report = import_gaia_dr4_csv(source, tmp_path / "catalog.sqlite")
+    loaded = SQLiteStarCatalog(report.database_path).get(123)
+
+    assert loaded.radial_velocity_km_per_s is None
+    assert loaded.astrometric_radial_velocity_km_per_s is None
 
 
 def test_import_requires_ref_epoch(tmp_path):
     source = tmp_path / "bad.csv"
     source.write_text("source_id,ra,dec\n1,2,3\n", encoding="utf-8")
+
     with pytest.raises(ValueError, match="missing required columns"):
         import_gaia_dr4_csv(source, tmp_path / "catalog.sqlite")
 
 
 def test_invalid_rows_report_line_number(tmp_path):
     source = tmp_path / "bad.csv"
-    source.write_text("source_id,ref_epoch,ra,dec\n1,2017.5,bad,3\n", encoding="utf-8")
+    source.write_text(
+        "source_id,ref_epoch,ra,dec\n1,2017.5,bad,3\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="line 2"):
+        import_gaia_dr4_csv(source, tmp_path / "catalog.sqlite")
+
+
+def test_invalid_radial_velocity_reports_line_number(tmp_path):
+    source = tmp_path / "bad-rv.csv"
+    source.write_text(
+        "source_id,ref_epoch,ra,dec,radial_velocity\n1,2017.5,10,20,400000\n",
+        encoding="utf-8",
+    )
+
     with pytest.raises(ValueError, match="line 2"):
         import_gaia_dr4_csv(source, tmp_path / "catalog.sqlite")
 
@@ -52,15 +91,17 @@ def test_invalid_rows_report_line_number(tmp_path):
 def test_existing_catalog_not_overwritten_without_replace(tmp_path):
     source = tmp_path / "gaia.csv"
     source.write_text(CSV, encoding="utf-8")
-    db = tmp_path / "catalog.sqlite"
-    import_gaia_dr4_csv(source, db)
+    database = tmp_path / "catalog.sqlite"
+    import_gaia_dr4_csv(source, database)
+
     with pytest.raises(FileExistsError):
-        import_gaia_dr4_csv(source, db)
+        import_gaia_dr4_csv(source, database)
 
 
 def test_explicit_replace_rebuilds_catalog(tmp_path):
     source = tmp_path / "gaia.csv"
     source.write_text(CSV, encoding="utf-8")
-    db = tmp_path / "catalog.sqlite"
-    import_gaia_dr4_csv(source, db)
-    assert import_gaia_dr4_csv(source, db, replace=True).imported_rows == 2
+    database = tmp_path / "catalog.sqlite"
+    import_gaia_dr4_csv(source, database)
+
+    assert import_gaia_dr4_csv(source, database, replace=True).imported_rows == 2

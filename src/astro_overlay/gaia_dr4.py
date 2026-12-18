@@ -26,9 +26,11 @@ def import_gaia_dr4_csv(
     replace: bool = False,
     query_description: str | None = None,
 ) -> GaiaImportReport:
-    source, destination = Path(source_file).expanduser(), Path(database_path).expanduser()
+    source = Path(source_file).expanduser()
+    destination = Path(database_path).expanduser()
     if not source.is_file():
         raise FileNotFoundError(f"Gaia CSV file does not exist: {source}")
+
     opener = gzip.open if source.suffix.lower() == ".gz" else open
     with opener(source, "rt", encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
@@ -37,6 +39,7 @@ def import_gaia_dr4_csv(
         missing = {"source_id", "ref_epoch", "ra", "dec"} - set(reader.fieldnames)
         if missing:
             raise ValueError(f"Gaia CSV is missing required columns: {', '.join(sorted(missing))}")
+
         count = create_catalog_database(
             destination,
             _records(reader),
@@ -50,6 +53,7 @@ def import_gaia_dr4_csv(
                 "query_description": query_description or "Not recorded",
             },
         )
+
     return GaiaImportReport(destination, count, source)
 
 
@@ -64,6 +68,8 @@ def _records(reader: csv.DictReader) -> Iterator[StellarObject]:
                 proper_motion_ra_mas_per_year=_float(row, "pmra"),
                 proper_motion_dec_mas_per_year=_float(row, "pmdec"),
                 parallax_mas=_float(row, "parallax"),
+                radial_velocity_km_per_s=_float(row, "radial_velocity"),
+                astrometric_radial_velocity_km_per_s=_float(row, "rv_used_in_astrometry"),
                 g_magnitude=_float(row, "phot_g_mean_mag"),
                 bp_magnitude=_float(row, "phot_bp_mean_mag"),
                 rp_magnitude=_float(row, "phot_rp_mean_mag"),

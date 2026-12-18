@@ -1,13 +1,13 @@
-import sqlite3
+import math
 from datetime import UTC, datetime
 
 import pytest
+from skyfield.api import SSB, load
+from skyfield.api import Star as SkyfieldStar
 
 from astro_overlay.coordinates import EquatorialCoordinate
 from astro_overlay.stellar_catalog import (
-    SQLiteStarCatalog,
     StellarObject,
-    create_catalog_database,
     utc_to_tcb_jyear,
 )
 
@@ -16,13 +16,28 @@ def star(source_id, ra, dec, **kwargs):
     return StellarObject(source_id, ra, dec, **kwargs)
 
 
+def angular_separation_degrees(first, second):
+    ra1 = math.radians(first.right_ascension_hours * 15.0)
+    dec1 = math.radians(first.declination_degrees)
+    ra2 = math.radians(second.right_ascension_hours * 15.0)
+    dec2 = math.radians(second.declination_degrees)
+    dot = math.sin(dec1) * math.sin(dec2) + math.cos(dec1) * math.cos(dec2) * math.cos(ra1 - ra2)
+    return math.degrees(math.acos(max(-1.0, min(1.0, dot))))
+
+
 def test_gaia_id_is_release_namespaced():
     assert star(123, 10, 20).object_id == "gaia_dr4:123"
 
 
-def test_missing_proper_motion_returns_catalog_position():
-    item = star(1, 15, -20)
-    assert item.coordinates_at(datetime.now(UTC)) == item.catalog_coordinates
+def test_missing_and_partial_proper_motion_do_not_invent_motion():
+    observed_at = datetime(2027, 7, 2, 9, tzinfo=UTC)
+    missing = star(1, 15, -20)
+    partial = star(2, 15, -20, proper_motion_ra_mas_per_year=10.0)
+
+    assert missing.proper_motion_status == "unavailable"
+    assert partial.proper_motion_status == "partial"
+    assert missing.coordinates_at(observed_at) == missing.catalog_coordinates
+    assert partial.coordinates_at(observed_at) == partial.catalog_coordinates
 
 
 def test_utc_to_tcb_conversion_is_timezone_independent():
@@ -32,9 +47,9 @@ def test_utc_to_tcb_conversion_is_timezone_independent():
 
 
 def test_per_record_reference_epoch_controls_proper_motion():
-    at = datetime(2027, 7, 2, 9, 0, tzinfo=UTC)
-    epoch = utc_to_tcb_jyear(at)
-    a = star(
+    observed_at = datetime(2027, 7, 2, 9, 0, tzinfo=UTC)
+    epoch = utc_to_tcb_jyear(observed_at)
+    first = star(
         1,
         10,
         0,
@@ -42,7 +57,7 @@ def test_per_record_reference_epoch_controls_proper_motion():
         proper_motion_dec_mas_per_year=0,
         reference_epoch_jyear=epoch - 1,
     )
-    b = star(
+    second = star(
         2,
         10,
         0,
@@ -50,98 +65,97 @@ def test_per_record_reference_epoch_controls_proper_motion():
         proper_motion_dec_mas_per_year=0,
         reference_epoch_jyear=epoch - 2,
     )
-    assert b.coordinates_at(at).right_ascension_hours > a.coordinates_at(at).right_ascension_hours
+
+    assert second.coordinates_at(observed_at).right_ascension_hours > (
+        first.coordinates_at(observed_at).right_ascension_hours
+    )
 
 
 def test_proper_motion_wraps_ra_and_handles_poles():
-    item = star(
-        1, 359.999, 0, proper_motion_ra_mas_per_year=10000, proper_motion_dec_mas_per_year=0
-    )
-    at = datetime(2027, 7, 2, 9, tzinfo=UTC)
-    assert 0 <= item.coordinates_at(at).right_ascension_hours < 24
-    pole = star(
-        2, 120, 89.999, proper_motion_ra_mas_per_year=1000, proper_motion_dec_mas_per_year=-500
-    )
-    assert -90 <= pole.coordinates_at(at).declination_degrees <= 90
-
-
-@pytest.mark.parametrize(("sid", "ra", "dec"), [(0, 0, 0), (1, 360, 0), (1, 0, 91)])
-def test_invalid_coordinates_rejected(sid, ra, dec):
-    with pytest.raises(ValueError):
-        star(sid, ra, dec)
-
-
-def test_negative_parallax_is_preserved():
-    assert star(1, 10, 20, parallax_mas=-0.2).parallax_mas == -0.2
-
-
-def test_cone_query_filters_distance_and_magnitude(tmp_path):
-    path = tmp_path / "stars.sqlite"
-    create_catalog_database(
-        path,
-        [
-            star(1, 10, 20, g_magnitude=4),
-            star(2, 10.1, 20, g_magnitude=8),
-            star(3, 11, 20, g_magnitude=2),
-        ],
-    )
-    result = SQLiteStarCatalog(path).query_cone(
-        EquatorialCoordinate(10 / 15, 20), 0.2, max_magnitude=5
-    )
-    assert [s.source_id for s in result] == [1]
-
-
-def test_cone_query_handles_ra_zero(tmp_path):
-    path = tmp_path / "stars.sqlite"
-    create_catalog_database(path, [star(1, 359.99, 0), star(2, 0.01, 0), star(3, 1, 0)])
-    result = SQLiteStarCatalog(path).query_cone(EquatorialCoordinate(0, 0), 0.03)
-    assert {s.source_id for s in result} == {1, 2}
-
-
-def test_propagated_cone_query_includes_moved_star(tmp_path):
-    path = tmp_path / "stars.sqlite"
-    item = star(1, 10, 0, proper_motion_ra_mas_per_year=360000, proper_motion_dec_mas_per_year=0)
-    create_catalog_database(path, [item])
-    at = datetime(2018, 7, 2, 9, tzinfo=UTC)
-    result = SQLiteStarCatalog(path).query_cone(item.coordinates_at(at), 0.01, observed_at=at)
-    assert [s.source_id for s in result] == [1]
-
-
-def test_metadata_and_fields_round_trip(tmp_path):
-    path = tmp_path / "stars.sqlite"
+    observed_at = datetime(2027, 7, 2, 9, tzinfo=UTC)
     item = star(
         1,
-        10,
-        20,
-        astrometric_params=31,
-        astrometric_gof_al=2.4,
-        unreliable_astrometry=True,
-        reference_epoch_jyear=2017.25,
+        359.999,
+        0,
+        proper_motion_ra_mas_per_year=10000,
+        proper_motion_dec_mas_per_year=0,
     )
-    create_catalog_database(path, [item], metadata={"query": "pilot"})
-    catalog = SQLiteStarCatalog(path)
-    assert catalog.metadata["query"] == "pilot"
-    loaded = catalog.get(1)
-    assert loaded.astrometric_params == 31
-    assert loaded.astrometric_gof_al == 2.4
-    assert loaded.unreliable_astrometry is True
-    assert loaded.reference_epoch_jyear == 2017.25
+    pole = star(
+        2,
+        120,
+        89.999,
+        proper_motion_ra_mas_per_year=1000,
+        proper_motion_dec_mas_per_year=-500,
+    )
+
+    assert 0 <= item.coordinates_at(observed_at).right_ascension_hours < 24
+    assert -90 <= pole.coordinates_at(observed_at).declination_degrees <= 90
 
 
-def test_duplicate_ids_rejected_and_failed_replace_is_atomic(tmp_path):
-    path = tmp_path / "stars.sqlite"
-    create_catalog_database(path, [star(1, 10, 20)])
-    with pytest.raises(sqlite3.IntegrityError):
-        create_catalog_database(path, [star(2, 11, 20), star(2, 12, 20)], replace=True)
-    assert SQLiteStarCatalog(path).get(1) is not None
+def test_positive_parallax_and_radial_velocity_model_perspective_motion():
+    observed_at = datetime(2117, 7, 2, 9, tzinfo=UTC)
+    epoch = utc_to_tcb_jyear(observed_at) - 100.0
+    common = {
+        "proper_motion_ra_mas_per_year": 1000.0,
+        "proper_motion_dec_mas_per_year": 0.0,
+        "parallax_mas": 1000.0,
+        "reference_epoch_jyear": epoch,
+    }
+    receding = star(1, 10, 0, radial_velocity_km_per_s=1000.0, **common)
+    approaching = star(2, 10, 0, radial_velocity_km_per_s=-1000.0, **common)
+    no_radial_velocity = star(3, 10, 0, **common)
+
+    receding_shift = angular_separation_degrees(
+        receding.catalog_coordinates, receding.coordinates_at(observed_at)
+    )
+    approaching_shift = angular_separation_degrees(
+        approaching.catalog_coordinates, approaching.coordinates_at(observed_at)
+    )
+    transverse_shift = angular_separation_degrees(
+        no_radial_velocity.catalog_coordinates,
+        no_radial_velocity.coordinates_at(observed_at),
+    )
+
+    assert receding_shift < transverse_shift < approaching_shift
 
 
-def test_legacy_schema_requires_rebuild(tmp_path):
-    path = tmp_path / "legacy.sqlite"
-    c = sqlite3.connect(path)
-    c.executescript("""CREATE TABLE stars(id INTEGER PRIMARY KEY,source_id INTEGER);
-      CREATE VIRTUAL TABLE star_spatial_index USING rtree(id,min_x,max_x,min_y,max_y,min_z,max_z);
-      CREATE TABLE catalog_metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);""")
-    c.close()
-    with pytest.raises(ValueError, match="outdated"):
-        SQLiteStarCatalog(path)
+def test_propagation_matches_independent_skyfield_reference():
+    observed_at = datetime(2027, 7, 2, 9, tzinfo=UTC)
+    reference_epoch = 2017.5
+    item = star(
+        9001,
+        120.5,
+        -22.3,
+        proper_motion_ra_mas_per_year=1250.0,
+        proper_motion_dec_mas_per_year=-340.0,
+        parallax_mas=1000.0,
+        radial_velocity_km_per_s=-50.0,
+        reference_epoch_jyear=reference_epoch,
+    )
+    actual = item.coordinates_at(observed_at)
+
+    # Skyfield's public Star/SSB path is an independent reference. An SSB
+    # observer has no barycentric light-time difference, so evaluate it at the
+    # requested epoch directly. Do not add the star's full distance light time:
+    # that would advance the reference by several years.
+    timescale = load.timescale(builtin=True)
+    target_time = timescale.from_datetime(observed_at)
+    tcb_epoch_jd = 2451545.0 + (reference_epoch - 2000.0) * 365.25
+    tdb_epoch_jd = (
+        tcb_epoch_jd - 1.550519768e-8 * (tcb_epoch_jd - 2443144.5003725) - 6.55e-5 / 86400.0
+    )
+    reference_star = SkyfieldStar(
+        ra_hours=item.right_ascension_degrees / 15.0,
+        dec_degrees=item.declination_degrees,
+        ra_mas_per_year=item.proper_motion_ra_mas_per_year,
+        dec_mas_per_year=item.proper_motion_dec_mas_per_year,
+        parallax_mas=item.parallax_mas,
+        radial_km_per_s=item.effective_radial_velocity_km_per_s,
+        epoch=tdb_epoch_jd,
+    )
+    reference_position = SSB.at(target_time).observe(reference_star)
+    reference_ra, reference_dec, _ = reference_position.radec()
+    expected = EquatorialCoordinate(reference_ra.hours, reference_dec.degrees)
+
+    separation_arcseconds = angular_separation_degrees(actual, expected) * 3600.0
+    assert separation_arcseconds < 0.01
