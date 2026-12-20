@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Audit Gaia DR4 regional radial-velocity CSV exports before SQLite import."""
+
 from __future__ import annotations
 
 import csv
@@ -9,10 +10,22 @@ import sys
 from pathlib import Path
 
 EXPECTED = {
-    "source_id", "ref_epoch", "ra", "dec", "pmra", "pmdec", "parallax",
-    "radial_velocity", "rv_used_in_astrometry", "phot_g_mean_mag",
-    "phot_bp_mean_mag", "phot_rp_mean_mag", "ruwe", "astrometric_gof_al",
-    "astrometric_params", "unreliable_astrometry",
+    "source_id",
+    "ref_epoch",
+    "ra",
+    "dec",
+    "pmra",
+    "pmdec",
+    "parallax",
+    "radial_velocity",
+    "rv_used_in_astrometry",
+    "phot_g_mean_mag",
+    "phot_bp_mean_mag",
+    "phot_rp_mean_mag",
+    "ruwe",
+    "astrometric_gof_al",
+    "astrometric_params",
+    "unreliable_astrometry",
 }
 REGIONS = ("galactic-center", "galactic-anticenter", "north-pole", "south-pole")
 MAGNITUDES = ("g14", "g16", "g18")
@@ -120,9 +133,9 @@ def main() -> int:
             results.append(result)
             print(
                 f"{magnitude}/{region}: {result['rows']:,} rows; "
-                f"RV={result['rows']-result['missing_radial_velocity']:,}; "
+                f"RV={result['rows'] - result['missing_radial_velocity']:,}; "
                 f"RV-used-in-astrometry="
-                f"{result['rows']-result['missing_rv_used_in_astrometry']:,}; "
+                f"{result['rows'] - result['missing_rv_used_in_astrometry']:,}; "
                 f"both={result['both_radial_velocities_present']:,}; "
                 f"SHA256={result['sha256']}"
             )

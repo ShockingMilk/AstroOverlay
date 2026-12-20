@@ -1,0 +1,166 @@
+{
+  "dataset_pairs": [
+    {
+      "baseline_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional/galactic-center.sqlite",
+      "baseline_schema_version": "2",
+      "baseline_star_count": 1133,
+      "magnitude": "g14",
+      "region": "galactic-center",
+      "rv_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-rv-v3/g14/galactic-center.sqlite",
+      "rv_schema_version": "3",
+      "rv_source_sha256": "752cadc9948ebd497e7ed15b56f0f929ed57e68b768a673958c431cfbf24711e",
+      "rv_star_count": 1133
+    },
+    {
+      "baseline_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional/galactic-anticenter.sqlite",
+      "baseline_schema_version": "2",
+      "baseline_star_count": 566,
+      "magnitude": "g14",
+      "region": "galactic-anticenter",
+      "rv_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-rv-v3/g14/galactic-anticenter.sqlite",
+      "rv_schema_version": "3",
+      "rv_source_sha256": "6d47ba9a0d6217ed64d3e60e4476ea7f1c70f84c641df67ae0fd15b144a77d96",
+      "rv_star_count": 566
+    },
+    {
+      "baseline_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional/north-pole.sqlite",
+      "baseline_schema_version": "2",
+      "baseline_star_count": 68,
+      "magnitude": "g14",
+      "region": "north-pole",
+      "rv_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-rv-v3/g14/north-pole.sqlite",
+      "rv_schema_version": "3",
+      "rv_source_sha256": "67eb735333f1cc68a85a590467178a6719dd961d71ee3b648984f20fb3642e79",
+      "rv_star_count": 68
+    },
+    {
+      "baseline_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional/south-pole.sqlite",
+      "baseline_schema_version": "2",
+      "baseline_star_count": 73,
+      "magnitude": "g14",
+      "region": "south-pole",
+      "rv_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-rv-v3/g14/south-pole.sqlite",
+      "rv_schema_version": "3",
+      "rv_source_sha256": "bb5308460c36f8812810f03074d48b8e62d4180f15d899e1b30e436597d3fbe6",
+      "rv_star_count": 73
+    },
+    {
+      "baseline_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-g16/galactic-center-g16.sqlite",
+      "baseline_schema_version": "2",
+      "baseline_star_count": 5328,
+      "magnitude": "g16",
+      "region": "galactic-center",
+      "rv_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-rv-v3/g16/galactic-center.sqlite",
+      "rv_schema_version": "3",
+      "rv_source_sha256": "f8247ef2ce996dfb259659dc6b53659adf1bcf8f4190f6fc7222148be4684fe7",
+      "rv_star_count": 5328
+    },
+    {
+      "baseline_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-g16/galactic-anticenter-g16.sqlite",
+      "baseline_schema_version": "2",
+      "baseline_star_count": 2254,
+      "magnitude": "g16",
+      "region": "galactic-anticenter",
+      "rv_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-rv-v3/g16/galactic-anticenter.sqlite",
+      "rv_schema_version": "3",
+      "rv_source_sha256": "e11a55184cd0bf629b1084b9cd8c8e4b3d7af19a4d709ed92932b3b6d1fdfa8b",
+      "rv_star_count": 2254
+    },
+    {
+      "baseline_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-g16/north-pole-g16.sqlite",
+      "baseline_schema_version": "2",
+      "baseline_star_count": 196,
+      "magnitude": "g16",
+      "region": "north-pole",
+      "rv_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-rv-v3/g16/north-pole.sqlite",
+      "rv_schema_version": "3",
+      "rv_source_sha256": "93ed53aa05b7f25d57b6744be88c12c18b71bc7b67dcdb58408e359a3267fe91",
+      "rv_star_count": 196
+    },
+    {
+      "baseline_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-g16/south-pole-g16.sqlite",
+      "baseline_schema_version": "2",
+      "baseline_star_count": 243,
+      "magnitude": "g16",
+      "region": "south-pole",
+      "rv_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-rv-v3/g16/south-pole.sqlite",
+      "rv_schema_version": "3",
+      "rv_source_sha256": "a337fce4c5af213b0a2622148cefc336dc47bdd4341081ec50a1a5ea2bee46ea",
+      "rv_star_count": 243
+    },
+    {
+      "baseline_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-g18/galactic-center-g18.sqlite",
+      "baseline_schema_version": "2",
+      "baseline_star_count": 19731,
+      "magnitude": "g18",
+      "region": "galactic-center",
+      "rv_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-rv-v3/g18/galactic-center.sqlite",
+      "rv_schema_version": "3",
+      "rv_source_sha256": "04ee16072b89759da6b72307267bc95bca88cb00741bf72490ef52b0f0599f57",
+      "rv_star_count": 19731
+    },
+    {
+      "baseline_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-g18/galactic-anticenter-g18.sqlite",
+      "baseline_schema_version": "2",
+      "baseline_star_count": 7633,
+      "magnitude": "g18",
+      "region": "galactic-anticenter",
+      "rv_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-rv-v3/g18/galactic-anticenter.sqlite",
+      "rv_schema_version": "3",
+      "rv_source_sha256": "0f2c506e362df6c527708f61a8f1b5e4ce60fff9b9200e891322ad40c4ee2a7f",
+      "rv_star_count": 7633
+    },
+    {
+      "baseline_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-g18/north-pole-g18.sqlite",
+      "baseline_schema_version": "2",
+      "baseline_star_count": 473,
+      "magnitude": "g18",
+      "region": "north-pole",
+      "rv_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-rv-v3/g18/north-pole.sqlite",
+      "rv_schema_version": "3",
+      "rv_source_sha256": "57733b611b3d0ff89c07ed1e12f201d92adb96b280a83f931eee49bcac691f79",
+      "rv_star_count": 473
+    },
+    {
+      "baseline_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-g18/south-pole-g18.sqlite",
+      "baseline_schema_version": "2",
+      "baseline_star_count": 547,
+      "magnitude": "g18",
+      "region": "south-pole",
+      "rv_database": "/Users/photorithm/.cache/astrooverlay/catalogs/regional-rv-v3/g18/south-pole.sqlite",
+      "rv_schema_version": "3",
+      "rv_source_sha256": "b6b769263ebcbbf790443e36af766cd5cecdec813fe9964fa5be74c9833428b2",
+      "rv_star_count": 547
+    }
+  ],
+  "evaluation": "Gaia DR4 radial-velocity propagation and catalog performance",
+  "notes": [
+    "Skyfield Star/SSB is used as an independent propagation reference.",
+    "The reference comparison is barycentric astrometric direction, not topocentric apparent place.",
+    "RV contribution is the angular separation between the same source propagated with its effective RV and with both RV fields removed.",
+    "Query timings are local warm-cache measurements; they are not Raspberry Pi performance claims.",
+    "The script requires one matching original baseline database per magnitude/region pair."
+  ],
+  "observed_at_utc": "2026-12-17T00:00:00+00:00",
+  "propagation": {
+    "astrometric_rv_samples": 1115,
+    "rv_vs_no_rv_angular_contribution_arcsec": {
+      "count": 1736,
+      "maximum": 0.0006134464675003229,
+      "median": 4.985164703040154e-06,
+      "p95": 6.530352103481598e-05
+    },
+    "sample_count": 1736,
+    "skyfield_reference_separation_arcsec": {
+      "count": 1736,
+      "maximum": 4.597776577538427e-08,
+      "median": 3.011967097912469e-09,
+      "p95": 1.1405309047763532e-08
+    },
+    "spectroscopic_fallback_samples": 621
+  },
+  "query_benchmark_rows": 144,
+  "sample_limit_per_rv_provenance_path_per_catalog": 100,
+  "timed_runs": 15,
+  "warmups": 2
+}
