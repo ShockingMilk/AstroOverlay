@@ -9,31 +9,49 @@ camera frame, calibration, or rendering surface.
 The catalog remains the source of truth. The cache is a short-lived runtime
 optimization layered over `SQLiteStarCatalog`.
 
-## Runtime behavior
+## Adaptive runtime behavior
 
-On initial acquisition, the cache asks the catalog for stars inside the
-requested circular field plus a configurable angular margin. It retains those
-candidate records in memory.
+The first update performs a catalog query for the requested field plus the
+configured angular margin. The number of returned candidates selects one of
+two strategies:
 
-On subsequent updates it:
+- `cached_candidates`: when the candidate count is at or below
+  `max_cached_candidates`, records are retained in memory and propagated on
+  each update.
+- `direct_query`: when the candidate count exceeds the threshold, records are
+  not retained. Each update uses a fresh exact-cone catalog query, allowing
+  SQLite's spatial index to select the current field population.
 
-1. Propagates each cached candidate to the requested observation timestamp.
-2. Measures great-circle separation from the current field center.
-3. Returns only stars inside the requested field, ordered by separation and
-   then Gaia source ID.
-4. Reuses the candidate set until an invalidation condition is reached.
+The default `max_cached_candidates` is 1,500. This is an initial benchmark-
+informed operating point, not a universal performance boundary. Catalog
+density, field radius, storage, CPU, and cache warmth all affect the crossover.
+The threshold is configurable when constructing `VisibleStarCache`.
 
-The catalog is queried again when:
+Strategy selection is reconsidered whenever the normal refresh conditions
+fire. These are:
 
-- The cache has not yet been populated or `invalidate()` was called.
+- The cache has not yet been initialized or `invalidate()` was called.
 - The requested field radius changes.
 - The magnitude limit changes.
 - Pointing moves beyond `margin_degrees * pointing_shift_fraction` from the
-  center used for the last catalog query.
+  center used for the last strategy-selection query.
 - Observation time moves backwards or exceeds the configured cache age.
 
-The `limit` argument is applied to the final visible result. It does not
-truncate the retained candidate set.
+In direct-query mode, an exact catalog query occurs on every update, even when
+`refreshed` is false. The `refreshed` flag indicates that the margin candidate
+population and strategy were re-evaluated; it does not mean that a direct
+per-update query was skipped.
+
+## Snapshot diagnostics
+
+`VisibleStarSnapshot.strategy` reports `cached_candidates` or `direct_query`.
+`candidate_count` reports the count from the most recent margin query. In
+direct-query mode this is a diagnostic count only; those candidate records are
+not retained. `VisibleStarCache.strategy` and `candidate_count` expose the
+current selection state.
+
+The `limit` argument is applied after exact visibility filtering and sorting.
+It does not truncate the margin candidate set or influence strategy selection.
 
 ## Example
 
@@ -51,6 +69,7 @@ visible_stars = VisibleStarCache(
     catalog,
     margin_degrees=0.25,
     max_cache_age_seconds=30.0,
+    max_cached_candidates=1500,
 )
 
 snapshot = visible_stars.update(
@@ -60,42 +79,33 @@ snapshot = visible_stars.update(
     max_magnitude=18.0,
 )
 
+print("Selection strategy:", snapshot.strategy)
 for item in snapshot.stars:
     print(item.star.object_id, item.coordinate, item.separation_degrees)
-
-# For the next camera update, call update() with the latest solved center and
-# timestamp. The catalog query is reused unless an invalidation condition fires.
 ```
 
 ## Accuracy and freshness contract
 
-The cache does not change stellar astrometry or catalog filtering. Every returned
-position is recomputed with `StellarObject.coordinates_at()` at the supplied
-observation time, and every returned star is checked against the requested
-field radius.
+Both strategies use the same catalog astrometry and exact current-epoch
+visibility radius. Cached candidates are propagated at every update. Direct
+queries delegate epoch propagation and exact cone filtering to the catalog,
+then build the same `VisibleStar` records and enforce the requested radius
+again.
 
-The angular margin provides pointing hysteresis. The maximum cache age bounds
-how long stars not present in the candidate set can remain undiscovered. It is
-not a mathematical guarantee that no fast-moving source can cross the margin
-between refreshes. For a workflow that prioritizes completeness over speed,
-use a shorter maximum age or call `invalidate()` after a significant change in
-observing conditions.
+Results are ordered by great-circle separation and then Gaia source ID. The
+`limit` is applied after this ordering. The adaptive strategy does not silently
+truncate candidates or weaken visibility filtering.
 
-A later optimization can add a catalog-derived motion envelope and use it to
-adapt the spatial margin to the cache age. That should be measured against the
-actual catalog distributions before being introduced.
+The angular margin provides pointing hysteresis for strategy selection. The
+maximum cache age bounds how long newly entering stars can remain undiscovered
+in cached mode. It is not a mathematical guarantee that no fast-moving source
+can cross the margin between refreshes. For workflows prioritizing
+completeness, use a shorter maximum age or call `invalidate()` after a
+significant change in observing conditions.
 
-## Integration boundaries
-
-- Plate solving or validated manual calibration supplies the field center.
-- Camera optics/calibration supplies the field radius or a future non-circular
-  field geometry.
-- AstroOverlay's catalog layer supplies Gaia records and their proper-motion
-  propagation.
-- A later overlay renderer consumes the immutable `VisibleStarSnapshot`.
-- The cache does not claim that a catalog barycentric coordinate is already a
-  topocentric apparent camera coordinate. Observer parallax, aberration, light
-  deflection, refraction, and camera projection remain separate concerns.
+The cache does not claim that a catalog barycentric coordinate is already a
+topocentric apparent camera coordinate. Observer parallax, aberration, light
+deflection, refraction, and camera projection remain separate concerns.
 
 ## Threading
 

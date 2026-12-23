@@ -43,7 +43,7 @@ class FakeCatalog:
             key=lambda star: (
                 angular_separation_degrees(
                     center,
-                    star.coordinates_at(observed_at) if observed_at else star.catalog_coordinates,
+                    (star.coordinates_at(observed_at) if observed_at else star.catalog_coordinates),
                 ),
                 star.source_id,
             )
@@ -83,6 +83,7 @@ def test_initial_update_queries_margin_and_returns_only_visible_stars():
     assert result.refreshed is True
     assert [item.star.source_id for item in result.stars] == [1]
     assert result.candidate_count == 2
+    assert result.strategy == VisibleStarCache.CACHED_STRATEGY
     assert catalog.calls[0]["radius_degrees"] == pytest.approx(0.35)
     assert catalog.calls[0]["limit"] is None
     assert cache.refresh_count == 1
@@ -253,6 +254,12 @@ def test_invalid_cache_configuration_is_rejected(margin, age, fraction):
         )
 
 
+@pytest.mark.parametrize("threshold", [-1, 1.5, True, "100"])
+def test_invalid_candidate_threshold_is_rejected(threshold):
+    with pytest.raises(ValueError, match="max_cached_candidates"):
+        VisibleStarCache(FakeCatalog([]), max_cached_candidates=threshold)
+
+
 @pytest.mark.parametrize(
     "radius,observed_at,max_magnitude,limit",
     [
@@ -293,6 +300,7 @@ def test_failed_refresh_does_not_discard_last_good_candidates():
         cache.update(center(0.2), 0.10, T0 + timedelta(seconds=1))
 
     assert cache.candidate_count == first.candidate_count
+    assert cache.strategy == VisibleStarCache.CACHED_STRATEGY
     assert cache.refresh_count == 1
 
 
@@ -322,13 +330,10 @@ def test_preconverted_epoch_matches_datetime_propagation():
     )
 
 
-def test_cached_update_converts_observation_epoch_once_for_candidates(
-    monkeypatch,
-):
+def test_cached_update_converts_observation_epoch_once_for_candidates(monkeypatch):
     import astro_overlay.visible_stars as visible_module
 
     catalog = FakeCatalog([make_star(index, index / 1000) for index in range(1, 101)])
-
     cache = VisibleStarCache(catalog)
 
     original = visible_module.utc_to_tcb_jyear
@@ -338,17 +343,89 @@ def test_cached_update_converts_observation_epoch_once_for_candidates(
         calls.append(observed_at)
         return original(observed_at)
 
-    monkeypatch.setattr(
-        visible_module,
-        "utc_to_tcb_jyear",
-        counted_conversion,
-    )
-
-    snapshot = cache.update(
-        center(),
-        0.20,
-        T0,
-    )
+    monkeypatch.setattr(visible_module, "utc_to_tcb_jyear", counted_conversion)
+    snapshot = cache.update(center(), 0.20, T0)
 
     assert snapshot.candidate_count == 100
     assert len(calls) == 1
+
+
+def test_dense_field_uses_direct_queries_without_retaining_candidates():
+    catalog = FakeCatalog([make_star(index, index / 1000) for index in range(1, 11)])
+    cache = VisibleStarCache(catalog, max_cached_candidates=5)
+
+    first = cache.update(center(), 0.20, T0)
+    second = cache.update(center(0.01), 0.20, T0 + timedelta(seconds=1))
+
+    assert first.strategy == VisibleStarCache.DIRECT_STRATEGY
+    assert second.strategy == VisibleStarCache.DIRECT_STRATEGY
+    assert first.candidate_count == 10
+    assert cache.candidate_count == 10
+    assert cache._candidates == ()
+    assert first.refreshed is True
+    assert second.refreshed is False
+    assert len(catalog.calls) == 3
+    assert catalog.calls[0]["radius_degrees"] == pytest.approx(0.45)
+    assert catalog.calls[1]["radius_degrees"] == pytest.approx(0.20)
+    assert catalog.calls[2]["radius_degrees"] == pytest.approx(0.20)
+
+
+def test_direct_query_matches_cached_result_order_and_limit():
+    stars = [
+        make_star(3, 0.03),
+        make_star(1, 0.01),
+        make_star(2, 0.02),
+        make_star(4, 0.20),
+    ]
+    catalog = FakeCatalog(stars)
+    cache = VisibleStarCache(catalog, max_cached_candidates=2)
+
+    result = cache.update(center(), 0.10, T0, limit=2)
+    fresh = catalog.query_cone(center(), 0.10, observed_at=T0, limit=2)
+
+    assert result.strategy == VisibleStarCache.DIRECT_STRATEGY
+    assert [item.star.source_id for item in result.stars] == [item.source_id for item in fresh]
+    assert [item.star.source_id for item in result.stars] == [1, 2]
+    assert catalog.calls[1]["limit"] is None
+
+
+def test_strategy_is_reconsidered_after_pointing_refresh():
+    catalog = FakeCatalog([make_star(index, index / 1000) for index in range(1, 11)])
+    cache = VisibleStarCache(
+        catalog,
+        margin_degrees=0.25,
+        max_cached_candidates=5,
+    )
+    cache.update(center(), 0.20, T0)
+    # Replace the fake catalog population to represent a much sparser field.
+    catalog.stars = [make_star(100, 1.0)]
+    result = cache.update(center(1.0), 0.20, T0 + timedelta(seconds=1))
+
+    assert result.refreshed is True
+    assert result.strategy == VisibleStarCache.CACHED_STRATEGY
+    assert result.candidate_count == 1
+    assert cache.candidate_count == 1
+
+
+def test_failed_direct_query_does_not_commit_new_strategy_selection():
+    class FailingOnSecondQuery(FakeCatalog):
+        query_count = 0
+
+        def query_cone(self, *args, **kwargs):
+            self.query_count += 1
+            if self.query_count == 3:
+                raise RuntimeError("simulated exact-query failure")
+            return super().query_cone(*args, **kwargs)
+
+    catalog = FailingOnSecondQuery([make_star(1, 0.01)])
+    cache = VisibleStarCache(catalog, max_cached_candidates=5)
+    first = cache.update(center(), 0.10, T0)
+
+    catalog.stars = [make_star(index, 1.0 + index / 1000) for index in range(1, 10)]
+    with pytest.raises(RuntimeError, match="simulated exact-query failure"):
+        cache.update(center(1.0), 0.10, T0 + timedelta(seconds=1))
+
+    assert first.strategy == VisibleStarCache.CACHED_STRATEGY
+    assert cache.strategy == VisibleStarCache.CACHED_STRATEGY
+    assert cache.candidate_count == 1
+    assert cache.refresh_count == 1

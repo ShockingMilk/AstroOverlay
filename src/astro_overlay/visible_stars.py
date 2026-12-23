@@ -1,8 +1,8 @@
-"""Cached visible-star selection for repeated camera-field updates.
+"""Adaptive visible-star selection for repeated camera-field updates.
 
-This module is camera-independent. It keeps catalog membership work out of the
-per-frame path while propagating cached stars to each requested observation
-time and filtering them against the current field of view.
+This module is camera-independent. It retains a reusable candidate set for
+sparse and moderately dense fields, and switches to direct spatially indexed
+catalog queries when the candidate set is too large to process efficiently.
 """
 
 from __future__ import annotations
@@ -51,23 +51,26 @@ class VisibleStarSnapshot:
     stars: tuple[VisibleStar, ...]
     refreshed: bool
     candidate_count: int
+    strategy: str = "cached_candidates"
 
 
 class VisibleStarCache:
-    """Cache catalog candidates and cheaply update their visible positions.
+    """Adaptively select cached candidates or direct catalog cone queries.
 
-    The initial catalog query includes a spatial margin around the requested
-    field. Small pointing changes can therefore reuse the candidate set.
-    Candidate positions are propagated on every ``update()`` call, but the
-    SQLite catalog is queried again only when the cache is first populated,
-    the pointing moves beyond its hysteresis threshold, the field parameters
-    change, or the observation-time age exceeds ``max_cache_age_seconds``.
+    A margin query establishes the candidate population and strategy. When
+    that population is no larger than ``max_cached_candidates``, records are
+    retained and propagated between updates. Larger populations use a fresh
+    exact-cone catalog query on every update, allowing the catalog's spatial
+    index to do the candidate selection instead of scanning a large Python
+    collection.
 
-    The margin is a deliberate hysteresis buffer, not a claim that stars can
-    never cross it. The maximum cache age bounds how long newly entering stars
-    can remain undiscovered. Applications requiring strict per-frame
-    completeness should use a shorter age or explicitly call ``invalidate()``.
+    Strategy selection is reconsidered whenever the ordinary cache refresh
+    conditions fire. The direct-query strategy still performs exact visibility
+    filtering in the catalog and returns the same ordering and limit semantics.
     """
+
+    CACHED_STRATEGY = "cached_candidates"
+    DIRECT_STRATEGY = "direct_query"
 
     def __init__(
         self,
@@ -76,6 +79,7 @@ class VisibleStarCache:
         margin_degrees: float = 0.25,
         max_cache_age_seconds: float = 30.0,
         pointing_shift_fraction: float = 0.5,
+        max_cached_candidates: int = 1500,
     ) -> None:
         if not math.isfinite(margin_degrees) or margin_degrees < 0:
             raise ValueError("margin_degrees must be finite and non-negative.")
@@ -83,12 +87,21 @@ class VisibleStarCache:
             raise ValueError("max_cache_age_seconds must be finite and non-negative.")
         if not math.isfinite(pointing_shift_fraction) or not 0 < pointing_shift_fraction <= 1:
             raise ValueError("pointing_shift_fraction must be in (0, 1].")
+        if (
+            isinstance(max_cached_candidates, bool)
+            or not isinstance(max_cached_candidates, int)
+            or max_cached_candidates < 0
+        ):
+            raise ValueError("max_cached_candidates must be a non-negative integer.")
 
         self._catalog = catalog
         self.margin_degrees = margin_degrees
         self.max_cache_age_seconds = max_cache_age_seconds
         self.pointing_shift_fraction = pointing_shift_fraction
+        self.max_cached_candidates = max_cached_candidates
         self._candidates: tuple[StellarObject, ...] = ()
+        self._candidate_count = 0
+        self._strategy: str | None = None
         self._refresh_center: EquatorialCoordinate | None = None
         self._refresh_radius_degrees: float | None = None
         self._refresh_magnitude: float | None = None
@@ -97,22 +110,32 @@ class VisibleStarCache:
 
     @property
     def refresh_count(self) -> int:
-        """Number of successful catalog candidate queries performed."""
+        """Number of successful strategy-selection candidate queries."""
         return self._refresh_count
 
     @property
     def candidate_count(self) -> int:
-        """Number of catalog records currently held in the candidate cache."""
-        return len(self._candidates)
+        """Number of records found by the latest strategy-selection query.
+
+        In direct-query mode these records are counted but not retained.
+        """
+        return self._candidate_count
+
+    @property
+    def strategy(self) -> str | None:
+        """Current strategy, or ``None`` before the first successful update."""
+        return self._strategy
 
     @property
     def last_refresh_at(self) -> datetime | None:
-        """Observation timestamp used for the most recent successful refresh."""
+        """Observation timestamp used for the most recent strategy selection."""
         return self._refresh_time
 
     def invalidate(self) -> None:
-        """Force a catalog refresh on the next update."""
+        """Force strategy selection and candidate discovery on the next update."""
         self._candidates = ()
+        self._candidate_count = 0
+        self._strategy = None
         self._refresh_center = None
         self._refresh_radius_degrees = None
         self._refresh_magnitude = None
@@ -127,21 +150,22 @@ class VisibleStarCache:
         max_magnitude: float | None = None,
         limit: int | None = None,
     ) -> VisibleStarSnapshot:
-        """Return visible stars at ``observed_at``, refreshing candidates as needed.
+        """Return visible stars at ``observed_at``, selecting a suitable strategy.
 
-        ``radius_degrees`` is the angular radius of the camera field (or the
-        caller's chosen circular approximation). ``limit`` is applied after
-        exact current-epoch visibility filtering and does not truncate the
-        reusable candidate cache.
+        ``limit`` is applied after exact current-epoch visibility filtering. It
+        never truncates the reusable candidate set or changes strategy choice.
         """
         self._validate_request(radius_degrees, observed_at, max_magnitude, limit)
         observation_epoch_jyear = utc_to_tcb_jyear(observed_at)
-        refreshed = self._needs_refresh(center, radius_degrees, observed_at, max_magnitude)
+        refreshed = self._needs_refresh(
+            center,
+            radius_degrees,
+            observed_at,
+            max_magnitude,
+        )
 
         if refreshed:
             query_radius = min(180.0, radius_degrees + self.margin_degrees)
-            # Build into a temporary value so a failed query does not destroy
-            # the last known-good candidate set.
             candidates: Sequence[StellarObject] = self._catalog.query_cone(
                 center,
                 query_radius,
@@ -149,23 +173,58 @@ class VisibleStarCache:
                 max_magnitude=max_magnitude,
                 limit=None,
             )
-            self._candidates = tuple(candidates)
+            candidate_count = len(candidates)
+            strategy = (
+                self.CACHED_STRATEGY
+                if candidate_count <= self.max_cached_candidates
+                else self.DIRECT_STRATEGY
+            )
+
+            if strategy == self.CACHED_STRATEGY:
+                visible = self._visible_from_candidates(
+                    candidates,
+                    center,
+                    radius_degrees,
+                    observation_epoch_jyear,
+                    limit,
+                )
+            else:
+                # Do not commit the new strategy until the exact query succeeds.
+                # A failure therefore leaves the last known-good state intact.
+                visible = self._visible_from_direct_query(
+                    center,
+                    radius_degrees,
+                    observed_at,
+                    observation_epoch_jyear,
+                    max_magnitude,
+                    limit,
+                )
+
+            self._candidates = tuple(candidates) if strategy == self.CACHED_STRATEGY else ()
+            self._candidate_count = candidate_count
+            self._strategy = strategy
             self._refresh_center = center
             self._refresh_radius_degrees = radius_degrees
             self._refresh_magnitude = max_magnitude
             self._refresh_time = observed_at
             self._refresh_count += 1
-
-        visible: list[VisibleStar] = []
-        for star in self._candidates:
-            coordinate = star.coordinates_at_tcb_jyear(observation_epoch_jyear)
-            separation = angular_separation_degrees(center, coordinate)
-            if separation <= radius_degrees:
-                visible.append(VisibleStar(star, coordinate, separation))
-
-        visible.sort(key=lambda item: (item.separation_degrees, item.star.source_id))
-        if limit is not None:
-            visible = visible[:limit]
+        elif self._strategy == self.DIRECT_STRATEGY:
+            visible = self._visible_from_direct_query(
+                center,
+                radius_degrees,
+                observed_at,
+                observation_epoch_jyear,
+                max_magnitude,
+                limit,
+            )
+        else:
+            visible = self._visible_from_candidates(
+                self._candidates,
+                center,
+                radius_degrees,
+                observation_epoch_jyear,
+                limit,
+            )
 
         return VisibleStarSnapshot(
             center=center,
@@ -173,8 +232,55 @@ class VisibleStarCache:
             observed_at=observed_at,
             stars=tuple(visible),
             refreshed=refreshed,
-            candidate_count=len(self._candidates),
+            candidate_count=self._candidate_count,
+            strategy=self._strategy or self.CACHED_STRATEGY,
         )
+
+    def _visible_from_candidates(
+        self,
+        candidates: Sequence[StellarObject],
+        center: EquatorialCoordinate,
+        radius_degrees: float,
+        observation_epoch_jyear: float,
+        limit: int | None,
+    ) -> list[VisibleStar]:
+        visible: list[VisibleStar] = []
+        for star in candidates:
+            coordinate = star.coordinates_at_tcb_jyear(observation_epoch_jyear)
+            separation = angular_separation_degrees(center, coordinate)
+            if separation <= radius_degrees:
+                visible.append(VisibleStar(star, coordinate, separation))
+
+        visible.sort(key=lambda item: (item.separation_degrees, item.star.source_id))
+        return visible if limit is None else visible[:limit]
+
+    def _visible_from_direct_query(
+        self,
+        center: EquatorialCoordinate,
+        radius_degrees: float,
+        observed_at: datetime,
+        observation_epoch_jyear: float,
+        max_magnitude: float | None,
+        limit: int | None,
+    ) -> list[VisibleStar]:
+        stars = self._catalog.query_cone(
+            center,
+            radius_degrees,
+            observed_at=observed_at,
+            max_magnitude=max_magnitude,
+            limit=None,
+        )
+        visible = []
+        for star in stars:
+            coordinate = star.coordinates_at_tcb_jyear(observation_epoch_jyear)
+            separation = angular_separation_degrees(center, coordinate)
+            # The catalog query is the exact-cone authority. Retain this guard
+            # so other StarCatalog implementations cannot leak outside sources.
+            if separation <= radius_degrees:
+                visible.append(VisibleStar(star, coordinate, separation))
+
+        visible.sort(key=lambda item: (item.separation_degrees, item.star.source_id))
+        return visible if limit is None else visible[:limit]
 
     def _needs_refresh(
         self,
@@ -187,6 +293,7 @@ class VisibleStarCache:
             self._refresh_center is None
             or self._refresh_radius_degrees is None
             or self._refresh_time is None
+            or self._strategy is None
         ):
             return True
         if radius_degrees != self._refresh_radius_degrees:
@@ -200,9 +307,7 @@ class VisibleStarCache:
             return True
 
         age_seconds = (observed_at - self._refresh_time).total_seconds()
-        if age_seconds < 0 or age_seconds > self.max_cache_age_seconds:
-            return True
-        return False
+        return age_seconds < 0 or age_seconds > self.max_cache_age_seconds
 
     @staticmethod
     def _validate_request(
