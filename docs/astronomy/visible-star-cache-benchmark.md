@@ -25,7 +25,7 @@ No additional Python dependencies are required.
 The benchmark recognizes:
 
 | Name | Center RA | Center Dec |
-|---|---:|---:|
+| --- | ---: | ---: |
 | galactic-center | 266.4051° | -28.9362° |
 | galactic-anticenter | 86.4040° | +28.9362° |
 | north-pole | 192.8595° | +27.1283° |

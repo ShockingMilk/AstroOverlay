@@ -294,3 +294,61 @@ def test_failed_refresh_does_not_discard_last_good_candidates():
 
     assert cache.candidate_count == first.candidate_count
     assert cache.refresh_count == 1
+
+
+def test_preconverted_epoch_matches_datetime_propagation():
+    star = make_star(
+        99,
+        12.0,
+        -4.0,
+        proper_motion_ra_mas_per_year=125.0,
+        proper_motion_dec_mas_per_year=-80.0,
+        parallax_mas=12.0,
+        radial_velocity_km_per_s=24.0,
+    )
+
+    epoch = utc_to_tcb_jyear(T0)
+
+    direct = star.coordinates_at(T0)
+    preconverted = star.coordinates_at_tcb_jyear(epoch)
+
+    assert preconverted.right_ascension_hours == pytest.approx(
+        direct.right_ascension_hours,
+        abs=1e-12,
+    )
+    assert preconverted.declination_degrees == pytest.approx(
+        direct.declination_degrees,
+        abs=1e-12,
+    )
+
+
+def test_cached_update_converts_observation_epoch_once_for_candidates(
+    monkeypatch,
+):
+    import astro_overlay.visible_stars as visible_module
+
+    catalog = FakeCatalog([make_star(index, index / 1000) for index in range(1, 101)])
+
+    cache = VisibleStarCache(catalog)
+
+    original = visible_module.utc_to_tcb_jyear
+    calls = []
+
+    def counted_conversion(observed_at):
+        calls.append(observed_at)
+        return original(observed_at)
+
+    monkeypatch.setattr(
+        visible_module,
+        "utc_to_tcb_jyear",
+        counted_conversion,
+    )
+
+    snapshot = cache.update(
+        center(),
+        0.20,
+        T0,
+    )
+
+    assert snapshot.candidate_count == 100
+    assert len(calls) == 1

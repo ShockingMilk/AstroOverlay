@@ -159,3 +159,29 @@ def test_propagation_matches_independent_skyfield_reference():
 
     separation_arcseconds = angular_separation_degrees(actual, expected) * 3600.0
     assert separation_arcseconds < 0.01
+
+
+def test_preconverted_epoch_matches_datetime_propagation():
+    item = star(
+        99,
+        12.0,
+        -4.0,
+        proper_motion_ra_mas_per_year=125.0,
+        proper_motion_dec_mas_per_year=-80.0,
+        parallax_mas=12.0,
+        radial_velocity_km_per_s=24.0,
+    )
+
+    epoch = utc_to_tcb_jyear(datetime(2026, 12, 17, 0, 0, tzinfo=UTC))
+
+    direct = item.coordinates_at(datetime(2026, 12, 17, 0, 0, tzinfo=UTC))
+    preconverted = item.coordinates_at_tcb_jyear(epoch)
+
+    assert preconverted.right_ascension_hours == pytest.approx(
+        direct.right_ascension_hours,
+        abs=1e-12,
+    )
+    assert preconverted.declination_degrees == pytest.approx(
+        direct.declination_degrees,
+        abs=1e-12,
+    )

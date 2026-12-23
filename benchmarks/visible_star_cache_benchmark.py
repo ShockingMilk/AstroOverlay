@@ -4,11 +4,14 @@ This is a standalone evaluation tool. It does not modify production catalogs
 or production cache settings.
 
 Example:
+    catalog_dir="$HOME/.cache/astrooverlay/catalogs/regional-g18"
+
     python benchmarks/visible_star_cache_benchmark.py \
-        --catalog galactic-center="$HOME/.cache/astrooverlay/catalogs/regional-g18/galactic-center.sqlite" \
-        --catalog galactic-anticenter="$HOME/.cache/astrooverlay/catalogs/regional-g18/galactic-anticenter.sqlite" \
-        --catalog north-pole="$HOME/.cache/astrooverlay/catalogs/regional-g18/north-pole.sqlite" \
-        --catalog south-pole="$HOME/.cache/astrooverlay/catalogs/regional-g18/south-pole.sqlite"
+        --catalog "galactic-center=$catalog_dir/galactic-center-g18.sqlite" \
+        --catalog "galactic-anticenter=$catalog_dir/galactic-anticenter-g18.sqlite" \
+        --catalog "north-pole=$catalog_dir/north-pole-g18.sqlite" \
+        --catalog "south-pole=$catalog_dir/south-pole-g18.sqlite" \
+        --output benchmark-results/visible-star-cache-optimized.json
 """
 
 from __future__ import annotations
@@ -28,7 +31,6 @@ from typing import Any
 from astro_overlay.coordinates import EquatorialCoordinate
 from astro_overlay.stellar_catalog import SQLiteStarCatalog
 from astro_overlay.visible_stars import VisibleStarCache
-
 
 REGIONS = {
     "galactic-center": EquatorialCoordinate(266.4051 / 15.0, -28.9362),
@@ -94,9 +96,7 @@ def elapsed_ms(start: float) -> float:
 
 def parse_catalog_argument(value: str) -> tuple[str, Path]:
     if "=" not in value:
-        raise argparse.ArgumentTypeError(
-            "Catalog must use NAME=PATH syntax."
-        )
+        raise argparse.ArgumentTypeError("Catalog must use NAME=PATH syntax.")
 
     name, raw_path = value.split("=", 1)
     name = name.strip()
@@ -106,9 +106,7 @@ def parse_catalog_argument(value: str) -> tuple[str, Path]:
         raise argparse.ArgumentTypeError("Catalog name cannot be empty.")
 
     if not path.is_file():
-        raise argparse.ArgumentTypeError(
-            f"Catalog database does not exist: {path}"
-        )
+        raise argparse.ArgumentTypeError(f"Catalog database does not exist: {path}")
 
     return name, path
 
@@ -122,10 +120,7 @@ def coordinate_offset(
     dec = center.declination_degrees
     ra_scale = max(1e-8, abs(math.cos(math.radians(dec))))
 
-    ra_degrees = (
-        center.right_ascension_hours * 15.0
-        + east_degrees / ra_scale
-    )
+    ra_degrees = center.right_ascension_hours * 15.0 + east_degrees / ra_scale
     dec_degrees = dec + north_degrees
 
     return EquatorialCoordinate(
@@ -177,12 +172,8 @@ def run_case(
     )
     initial_fresh_ms = elapsed_ms(started)
 
-    if visible_ids(initial_snapshot) != tuple(
-        star.source_id for star in initial_fresh
-    ):
-        raise RuntimeError(
-            f"{name}: initial cache results differ from fresh query."
-        )
+    if visible_ids(initial_snapshot) != tuple(star.source_id for star in initial_fresh):
+        raise RuntimeError(f"{name}: initial cache results differ from fresh query.")
 
     cached_times: list[float] = []
     fresh_times: list[float] = []
@@ -271,12 +262,8 @@ def run_case(
         max_magnitude=max_magnitude,
     )
 
-    if visible_ids(moved_snapshot) != tuple(
-        star.source_id for star in moved_fresh
-    ):
-        raise RuntimeError(
-            f"{name}: results differ after pointing-triggered refresh."
-        )
+    if visible_ids(moved_snapshot) != tuple(star.source_id for star in moved_fresh):
+        raise RuntimeError(f"{name}: results differ after pointing-triggered refresh.")
 
     # Measure Python allocations attributable to candidate retention.
     tracemalloc.start()
@@ -311,9 +298,7 @@ def run_case(
         "initial_fresh_query_ms": initial_fresh_ms,
         "cached_update_timing": asdict(summarize(cached_times)),
         "fresh_query_timing": asdict(summarize(fresh_times)),
-        "mean_speedup": (
-            mean_fresh / mean_cached if mean_cached > 0 else None
-        ),
+        "mean_speedup": (mean_fresh / mean_cached if mean_cached > 0 else None),
         "candidate_count_mean": statistics.fmean(candidate_counts),
         "visible_count_mean": statistics.fmean(visible_counts),
         "candidate_count_max": max(candidate_counts, default=0),
@@ -334,8 +319,7 @@ def run_case(
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Benchmark visible-star cache performance against fresh "
-            "Gaia SQLite cone queries."
+            "Benchmark visible-star cache performance against fresh Gaia SQLite cone queries."
         )
     )
     parser.add_argument(
@@ -387,18 +371,14 @@ def main() -> int:
         catalog_summaries.append(summary)
 
         if name not in REGIONS:
-            raise ValueError(
-                f"Unknown region '{name}'. Expected one of: "
-                f"{', '.join(REGIONS)}"
-            )
+            raise ValueError(f"Unknown region '{name}'. Expected one of: {', '.join(REGIONS)}")
 
         center = REGIONS[name]
 
         for radius in FIELD_RADII_DEGREES:
             for magnitude in MAGNITUDE_LIMITS:
                 print(
-                    f"  radius={radius:.2f}° "
-                    f"G<={magnitude:.0f} ...",
+                    f"  radius={radius:.2f}° G<={magnitude:.0f} ...",
                     end=" ",
                     flush=True,
                 )
@@ -451,8 +431,7 @@ def main() -> int:
     print("\n===== BENCHMARK SUMMARY =====")
     print(f"Cases: {len(results)}")
     print(
-        "Result comparisons: "
-        f"{sum(item['result_comparisons_passed'] for item in results)} passed"
+        f"Result comparisons: {sum(item['result_comparisons_passed'] for item in results)} passed"
     )
     print(
         "Pointing refresh checks: "

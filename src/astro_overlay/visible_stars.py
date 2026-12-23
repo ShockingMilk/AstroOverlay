@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Protocol
 
 from astro_overlay.coordinates import EquatorialCoordinate
-from astro_overlay.stellar_catalog import StellarObject
+from astro_overlay.stellar_catalog import StellarObject, utc_to_tcb_jyear
 
 
 class StarCatalog(Protocol):
@@ -135,6 +135,7 @@ class VisibleStarCache:
         reusable candidate cache.
         """
         self._validate_request(radius_degrees, observed_at, max_magnitude, limit)
+        observation_epoch_jyear = utc_to_tcb_jyear(observed_at)
         refreshed = self._needs_refresh(center, radius_degrees, observed_at, max_magnitude)
 
         if refreshed:
@@ -157,7 +158,7 @@ class VisibleStarCache:
 
         visible: list[VisibleStar] = []
         for star in self._candidates:
-            coordinate = star.coordinates_at(observed_at)
+            coordinate = star.coordinates_at_tcb_jyear(observation_epoch_jyear)
             separation = angular_separation_degrees(center, coordinate)
             if separation <= radius_degrees:
                 visible.append(VisibleStar(star, coordinate, separation))

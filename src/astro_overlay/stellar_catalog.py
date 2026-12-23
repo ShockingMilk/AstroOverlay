@@ -157,12 +157,23 @@ class StellarObject:
         apparent direction. Observer parallax, aberration, and light deflection
         belong in the later observer/apparent-place layer.
         """
-        if observed_at.tzinfo is None or observed_at.utcoffset() is None:
-            raise ValueError("observed_at must be timezone-aware.")
+        return self.coordinates_at_tcb_jyear(utc_to_tcb_jyear(observed_at))
+
+    def coordinates_at_tcb_jyear(
+        self,
+        observation_epoch_jyear: float,
+    ) -> EquatorialCoordinate:
+        """Propagate to an already-converted observation epoch in Julian-year TCB.
+
+        Callers processing many stars at the same timestamp should convert the
+        timestamp once with :func:`utc_to_tcb_jyear` and reuse that value here.
+        """
+        if not math.isfinite(observation_epoch_jyear):
+            raise ValueError("observation_epoch_jyear must be finite.")
         if not self.has_full_proper_motion:
             return self.catalog_coordinates
 
-        years = utc_to_tcb_jyear(observed_at) - self.reference_epoch_jyear
+        years = observation_epoch_jyear - self.reference_epoch_jyear
         ra = math.radians(self.right_ascension_degrees)
         dec = math.radians(self.declination_degrees)
 
@@ -188,9 +199,6 @@ class StellarObject:
         if self.parallax_mas is not None and self.parallax_mas > 0:
             distance_pc = 1000.0 / self.parallax_mas
             radial_velocity = self.effective_radial_velocity_km_per_s or 0.0
-
-            # Retain the small relativistic Doppler factor used in standard
-            # stellar space-motion formulations.
             doppler_factor = 1.0 / (1.0 - radial_velocity / SPEED_OF_LIGHT_KM_PER_SECOND)
             radial_velocity_pc_per_year = radial_velocity * KM_PER_SECOND_TO_PARSEC_PER_YEAR
 
@@ -204,9 +212,8 @@ class StellarObject:
                 for i in range(3)
             )
         else:
-            # No reliable finite distance: follow the great-circle direction
-            # at constant angular rate. Radial velocity cannot supply distance.
             angular_rate = math.hypot(pmra, pmdec) * MAS_TO_RADIANS
+
             if angular_rate == 0.0:
                 moved = direction
             else:
@@ -219,10 +226,15 @@ class StellarObject:
         norm = math.sqrt(sum(component * component for component in moved))
         if not math.isfinite(norm) or norm == 0:
             raise ValueError("Space-motion propagation produced an undefined direction.")
+
         x, y, z = (component / norm for component in moved)
         propagated_ra = math.degrees(math.atan2(y, x)) % 360.0
         propagated_dec = math.degrees(math.atan2(z, math.hypot(x, y)))
-        return EquatorialCoordinate(propagated_ra / 15.0, propagated_dec)
+
+        return EquatorialCoordinate(
+            propagated_ra / 15.0,
+            propagated_dec,
+        )
 
 
 class SQLiteStarCatalog:
@@ -326,6 +338,10 @@ class SQLiteStarCatalog:
         ):
             raise ValueError("observed_at must be timezone-aware.")
 
+        # Convert the shared observation timestamp once. The same epoch is
+        # reused for motion padding and every candidate propagated below.
+        observation_epoch_jyear = utc_to_tcb_jyear(observed_at) if observed_at is not None else None
+
         ra = center.right_ascension_hours * math.pi / 12.0
         dec = math.radians(center.declination_degrees)
         cx = math.cos(dec) * math.cos(ra)
@@ -371,10 +387,9 @@ class SQLiteStarCatalog:
                 and min_epoch is not None
                 and (max_pmra is not None or max_pmdec is not None)
             ):
-                epoch = utc_to_tcb_jyear(observed_at)
                 years = max(
-                    abs(epoch - float(min_epoch)),
-                    abs(epoch - float(max_epoch)),
+                    abs(observation_epoch_jyear - float(min_epoch)),
+                    abs(observation_epoch_jyear - float(max_epoch)),
                 )
                 radial_fraction = (
                     float(max_rv_parallax or 0.0)
@@ -435,8 +450,8 @@ class SQLiteStarCatalog:
                 continue
 
             position = (
-                star.coordinates_at(observed_at)
-                if observed_at is not None
+                star.coordinates_at_tcb_jyear(observation_epoch_jyear)
+                if observation_epoch_jyear is not None
                 else star.catalog_coordinates
             )
             pra = position.right_ascension_hours * math.pi / 12.0
