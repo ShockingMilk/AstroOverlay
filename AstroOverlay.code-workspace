@@ -2,6 +2,9 @@
 	"folders": [
 		{
 			"path": "."
+		},
+		{
+			"path": "../../../Downloads/astrooverlay-gaia-uncertainty-schema-v4"
 		}
 	],
 	"settings": {}
